@@ -1,4 +1,4 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -700,12 +700,32 @@ describe("rightPanelStore", () => {
     ).toEqual({
       byThreadKey: {},
       threadPanelVisibilityByThreadKey: {
-        "env-1:thread-A": { inlineOpen: false, popoverOpen: false },
+        "env-1:thread-B": { inlineOpen: true, popoverOpen: false },
       },
     });
   });
 
+  it("starts the details card closed and remembers it once opened", () => {
+    const visibility = () =>
+      selectThreadPanelVisibility(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        refA,
+      );
+    expect(visibility()).toEqual({ inlineOpen: false, popoverOpen: false });
+    expect(useRightPanelStore.getState().threadPanelVisibilityByThreadKey).toEqual({});
+
+    useRightPanelStore.getState().toggleThreadPanel(refA, "inline");
+    expect(visibility()).toEqual({ inlineOpen: true, popoverOpen: false });
+    expect(useRightPanelStore.getState().threadPanelVisibilityByThreadKey).toEqual({
+      [scopedThreadKey(refA)]: { inlineOpen: true, popoverOpen: false },
+    });
+
+    useRightPanelStore.getState().toggleThreadPanel(refA, "inline");
+    expect(useRightPanelStore.getState().threadPanelVisibilityByThreadKey).toEqual({});
+  });
+
   it("closes the popover atomically when the real right panel opens", () => {
+    useRightPanelStore.getState().setThreadPanelOpen(refA, "inline", true);
     useRightPanelStore.getState().setThreadPanelOpen(refA, "popover", true);
     useRightPanelStore.getState().open(refA, "diff");
 

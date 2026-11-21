@@ -197,10 +197,21 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
   surfaces: [],
 };
 
+// Roost: the details card starts closed on every thread and opens when asked
+// (Amin, Nov 21 2026: "I don't want that to open up on every conversation").
+// Only threads that differ from this default are stored.
 const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
-  inlineOpen: true,
+  inlineOpen: false,
   popoverOpen: false,
 };
+
+/** The stored form of a thread's visibility, or null when it is the default. */
+const persistedThreadPanelVisibility = (
+  visibility: Pick<ThreadPanelVisibility, "inlineOpen">,
+): ThreadPanelVisibility | null =>
+  visibility.inlineOpen === DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen
+    ? null
+    : { inlineOpen: visibility.inlineOpen, popoverOpen: false };
 
 const singletonSurface = (
   kind: Exclude<RightPanelKind, "file" | "preview" | "terminal" | "pull-request">,
@@ -330,7 +341,10 @@ const updateThreadPanelVisibilityMap = (
 ): Record<string, ThreadPanelVisibility> => {
   const current = byThreadKey[threadKey] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
   const next = updater(current);
-  if (next.inlineOpen && !next.popoverOpen) {
+  if (
+    next.inlineOpen === DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen &&
+    next.popoverOpen === DEFAULT_THREAD_PANEL_VISIBILITY.popoverOpen
+  ) {
     if (!(threadKey in byThreadKey)) return byThreadKey;
     const { [threadKey]: _removed, ...rest } = byThreadKey;
     return rest;
@@ -575,9 +589,9 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
             persistedState.threadPanelVisibilityByThreadKey as Record<string, unknown>,
           ).flatMap(([threadKey, value]) => {
             if (!value || typeof value !== "object" || !("inlineOpen" in value)) return [];
-            return value.inlineOpen === false
-              ? [[threadKey, { inlineOpen: false, popoverOpen: false }]]
-              : [];
+            if (typeof value.inlineOpen !== "boolean") return [];
+            const persisted = persistedThreadPanelVisibility({ inlineOpen: value.inlineOpen });
+            return persisted ? [[threadKey, persisted]] : [];
           }),
         )
       : {};
@@ -1117,8 +1131,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         ),
         threadPanelVisibilityByThreadKey: Object.fromEntries(
           Object.entries(state.threadPanelVisibilityByThreadKey).flatMap(
-            ([threadKey, visibility]) =>
-              visibility.inlineOpen ? [] : [[threadKey, { inlineOpen: false, popoverOpen: false }]],
+            ([threadKey, visibility]) => {
+              const persisted = persistedThreadPanelVisibility(visibility);
+              return persisted ? [[threadKey, persisted]] : [];
+            },
           ),
         ),
       }),
