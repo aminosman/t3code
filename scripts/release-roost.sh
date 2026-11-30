@@ -1,8 +1,13 @@
 #!/bin/zsh
-# Cut a Roost release: bump the version, build the macOS arm64 app, verify
-# the artifacts, commit and tag, push, publish the GitHub release, and
-# sign the zip into Tui's update feed — which is what actually delivers it
-# to anyone (aminosman/t3code, assets Roost-<version>-arm64.*).
+# Cut a Roost release: bump the version, build the macOS app for Apple
+# Silicon and for Intel, verify the artifacts, commit and tag, push,
+# publish the GitHub release, and sign both zips into Tui's update feed —
+# which is what actually delivers it to anyone (aminosman/t3code, assets
+# Roost-<version>-arm64.* and Roost-<version>-x64.*).
+#
+# The Intel build is for the iMac (Nov 30 2026). It is signed into the feed
+# as its own channel, `roost-x64`: every Tui older than that day reads
+# `roost` with no arch check and would install an x64 zip found there.
 #
 # Roost does NOT update itself. Its inherited electron-updater hands off to
 # Squirrel.Mac on macOS, which validates a download against the running
@@ -51,7 +56,9 @@ gh auth status >/dev/null 2>&1 || die "gh is not logged in"
 CARGO_BIN="$(dirname "$(rustup which cargo 2>/dev/null || true)")"
 [ -x "$CARGO_BIN/cargo" ] || die "cargo not found (rustup which cargo)"
 export PATH="$CARGO_BIN:$PATH"
-rustup target list --installed | grep -q aarch64-apple-darwin || die "rustup target add aarch64-apple-darwin"
+for t in aarch64-apple-darwin x86_64-apple-darwin; do
+  rustup target list --installed | grep -q "$t" || die "rustup target add $t"
+done
 # Roost is signed with the Developer ID certificate Tui is signed with. An
 # ad-hoc Roost is a new app to the keychain on every update, and asked for
 # the login password at every first launch to read "t3code Safe Storage"
@@ -94,34 +101,50 @@ restore() { git checkout -q -- $PKGS 2>/dev/null || true; }
 # --- build -----------------------------------------------------------------
 OUT="release/roost-$VERSION"
 rm -rf "$OUT"
-say "building Roost $VERSION for macOS arm64 → $OUT"
-# No T3CODE_DESKTOP_UPDATE_REPOSITORY: with no publish config the build
-# carries no app-update.yml, and Roost's own updater stands down instead of
-# failing an install every hour.
-T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR="${T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR:-true}" \
-T3CODE_DESKTOP_PRODUCT_NAME=Roost \
-T3CODE_DESKTOP_MAC_IDENTITY="$MAC_IDENTITY" \
-T3CODE_DESKTOP_MAC_ICON_PNG=assets/roost/roost-macos-1024.png \
-  node scripts/build-desktop-artifact.ts --platform mac --target dmg --arch arm64 --output-dir "$OUT"
+ARCHES=(arm64 x64)
+for ARCH in $ARCHES; do
+  say "building Roost $VERSION for macOS $ARCH → $OUT"
+  # The resource monitor is reused only when this arch's binary is already
+  # built: the reuse switch fails outright on a target never compiled here.
+  TRIPLE=$([ $ARCH = arm64 ] && echo aarch64-apple-darwin || echo x86_64-apple-darwin)
+  REUSE="${T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR:-true}"
+  [ -x "native/resource-monitor/target/$TRIPLE/release/t3-resource-monitor" ] || REUSE=false
+  # No T3CODE_DESKTOP_UPDATE_REPOSITORY: with no publish config the build
+  # carries no app-update.yml, and Roost's own updater stands down instead of
+  # failing an install every hour.
+  T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR="$REUSE" \
+  T3CODE_DESKTOP_PRODUCT_NAME=Roost \
+  T3CODE_DESKTOP_MAC_IDENTITY="$MAC_IDENTITY" \
+  T3CODE_DESKTOP_MAC_ICON_PNG=assets/roost/roost-macos-1024.png \
+    node scripts/build-desktop-artifact.ts --platform mac --target dmg --arch $ARCH --output-dir "$OUT"
+done
 
 # --- verify ----------------------------------------------------------------
 # The zip is what Tui's updater downloads; the dmg is for a first install
 # by hand. Blockmaps are published when the build makes them.
-ASSETS=("$OUT/Roost-$VERSION-arm64.zip" "$OUT/Roost-$VERSION-arm64.dmg")
-for a in $ASSETS; do [ -s "$a" ] || die "missing artifact: $a"; done
-for extra in "$OUT/Roost-$VERSION-arm64.zip.blockmap" "$OUT/Roost-$VERSION-arm64.dmg.blockmap"; do
-  [ -s "$extra" ] && ASSETS+=("$extra")
+ASSETS=()
+for ARCH in $ARCHES; do
+  for a in "$OUT/Roost-$VERSION-$ARCH.zip" "$OUT/Roost-$VERSION-$ARCH.dmg"; do
+    [ -s "$a" ] || die "missing artifact: $a"; ASSETS+=("$a")
+  done
+  for extra in "$OUT/Roost-$VERSION-$ARCH.zip.blockmap" "$OUT/Roost-$VERSION-$ARCH.dmg.blockmap"; do
+    [ -s "$extra" ] && ASSETS+=("$extra")
+  done
+  TMP="$(mktemp -d)"; unzip -q "$OUT/Roost-$VERSION-$ARCH.zip" -d "$TMP"
+  [ -d "$TMP/Roost.app" ] || die "the $ARCH zip does not hold Roost.app"
+  BUILT="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$TMP/Roost.app/Contents/Info.plist")"
+  [ "$BUILT" = "$VERSION" ] || die "the $ARCH app says $BUILT, not $VERSION"
+  codesign --verify --deep "$TMP/Roost.app" 2>/dev/null || die "the $ARCH app's signature does not verify"
+  # Read into a variable first: under pipefail, grep -q quitting early
+  # SIGPIPEs codesign and fails the pipe even when the team matches.
+  SIGNED_BY="$(codesign -dv "$TMP/Roost.app" 2>&1)"
+  grep -qx "TeamIdentifier=$MAC_TEAM" <<<"$SIGNED_BY" || die "the $ARCH app is not signed by team $MAC_TEAM"
+  # Each zip must hold the CPU its name says: the Intel Mac's updater
+  # refuses a bundle it cannot run, but it should never be offered one.
+  WANT=$([ $ARCH = arm64 ] && echo arm64 || echo x86_64)
+  lipo "$TMP/Roost.app/Contents/MacOS/Roost" -verify_arch $WANT || die "the $ARCH app's binary is not $WANT"
+  rm -rf "$TMP"
 done
-TMP="$(mktemp -d)"; unzip -q "$OUT/Roost-$VERSION-arm64.zip" -d "$TMP"
-[ -d "$TMP/Roost.app" ] || die "the zip does not hold Roost.app"
-BUILT="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$TMP/Roost.app/Contents/Info.plist")"
-[ "$BUILT" = "$VERSION" ] || die "the app says $BUILT, not $VERSION"
-codesign --verify --deep "$TMP/Roost.app" 2>/dev/null || die "the app's signature does not verify"
-# Read into a variable first: under pipefail, grep -q quitting early
-# SIGPIPEs codesign and fails the pipe even when the team matches.
-SIGNED_BY="$(codesign -dv "$TMP/Roost.app" 2>&1)"
-grep -qx "TeamIdentifier=$MAC_TEAM" <<<"$SIGNED_BY" || die "the app is not signed by team $MAC_TEAM"
-rm -rf "$TMP"
 say "artifacts verified"
 du -h $ASSETS | sed 's/^/  /'
 
@@ -140,7 +163,7 @@ if [ -z "$NOTES" ]; then
   if [ -n "$LAST" ]; then
     NOTES+="$(git log --no-merges --format='- %s' "$LAST..HEAD~1" | grep -v '^- release:' | head -30)"$'\n\n'
   fi
-  NOTES+="macOS arm64, signed with Developer ID (team $MAC_TEAM), not notarized. Same bundle id and \`~/.t3\` home as T3 Code. Tui installs this for you: it reads the shared update feed hourly and swaps Roost the next time it is not running."
+  NOTES+="macOS arm64 and Intel (x64), signed with Developer ID (team $MAC_TEAM), not notarized. Same bundle id and \`~/.t3\` home as T3 Code. Tui installs this for you: it reads the shared update feed hourly and swaps Roost the next time it is not running."
 fi
 gh release create "$TAG" -R "$REPO" --title "Roost $VERSION" --notes "$NOTES" $ASSETS
 say "released: https://github.com/$REPO/releases/tag/$TAG"
@@ -154,17 +177,20 @@ say "released: https://github.com/$REPO/releases/tag/$TAG"
 TUI_DIR="${TUI_DIR:-$HOME/Projects/tui}"
 FEED_DIR="${TUI_FEED_DIR:-$HOME/Projects/tui-releases}"
 if [ -d "$TUI_DIR" ] && [ -d "$FEED_DIR/.git" ]; then
-  say "signing Roost $VERSION into the update feed"
-  swift run --package-path "$TUI_DIR" -c release tui release \
-    --channel roost --zip "$OUT/Roost-$VERSION-arm64.zip" --version "$VERSION" \
-    --url "https://github.com/$REPO/releases/download/$TAG/Roost-$VERSION-arm64.zip" \
-    --out "$FEED_DIR" | tail -4
+  for ARCH in $ARCHES; do
+    CHANNEL=$([ $ARCH = arm64 ] && echo roost || echo roost-x64)
+    say "signing Roost $VERSION ($ARCH) into the update feed as $CHANNEL"
+    swift run --package-path "$TUI_DIR" -c release tui release \
+      --channel $CHANNEL --zip "$OUT/Roost-$VERSION-$ARCH.zip" --version "$VERSION" \
+      --url "https://github.com/$REPO/releases/download/$TAG/Roost-$VERSION-$ARCH.zip" \
+      --out "$FEED_DIR" | tail -4
+  done
   git -C "$FEED_DIR" add appcast.xml feed.json
   git -C "$FEED_DIR" commit -q -m "Roost $VERSION"
   git -C "$FEED_DIR" push -q
   say "feed updated: every Tui takes this within the hour"
 else
-  die "no tui checkout at $TUI_DIR or no feed checkout at $FEED_DIR — the release is published but NOT in the feed, so nobody will be given it. Sign it in by hand:
+  die "no tui checkout at $TUI_DIR or no feed checkout at $FEED_DIR — the release is published but NOT in the feed, so nobody will be given it. Sign each zip in by hand (arm64 as roost, x64 as roost-x64):
   swift run --package-path <tui> -c release tui release --channel roost \\
     --zip $OUT/Roost-$VERSION-arm64.zip --version $VERSION \\
     --url https://github.com/$REPO/releases/download/$TAG/Roost-$VERSION-arm64.zip --out <feed>"
