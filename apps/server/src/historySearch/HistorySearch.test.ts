@@ -14,6 +14,7 @@ import { assert, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
@@ -807,6 +808,47 @@ it.effect("keeps a record of its use: the search, what was opened from it, and t
     ),
   ),
 );
+
+it.effect("a meetings read that never returns does not hold every search behind it", () => {
+  // Dec 14 2026: one file read under the catch-up lock never came back, and
+  // every search after it waited on that lock for fifteen hours.
+  let reads = 0;
+  const firstReadHangs = Layer.effect(
+    FileSystem.FileSystem,
+    Effect.map(FileSystem.FileSystem, (fs) => ({
+      ...fs,
+      readDirectory: (...args: Parameters<FileSystem.FileSystem["readDirectory"]>) =>
+        reads++ === 0 ? Effect.never : fs.readDirectory(...args),
+    })),
+  ).pipe(Layer.provide(NodeServices.layer));
+  return Effect.gen(function* () {
+    const search = yield* HistorySearch.HistorySearch;
+    yield* addProject("p-hang", "hang");
+    yield* addThread("t-hang", "p-hang", "Hang");
+    yield* addMessage("h1", "t-hang", "user", "the funicular stalled", "2026-09-11T10:00:00.000Z");
+
+    const caller = { threadId: "t-asker", provider: "codex" };
+    const asked = yield* search
+      .search({ query: "funicular", sources: ["threads"], caller })
+      .pipe(Effect.forkChild);
+    yield* TestClock.adjust("1 minute");
+    assert.isDefined(asked.pollUnsafe());
+    const found = yield* Fiber.join(asked);
+    assert.deepStrictEqual(
+      found.results.map((result) => result.id),
+      ["t-hang"],
+    );
+    assert.isNotNull(found.searchId);
+  }).pipe(
+    Effect.provide(
+      HistorySearchTest.pipe(
+        Layer.provideMerge(SqlitePersistence.layerMemory),
+        Layer.provide(firstReadHangs),
+        Layer.provide(NodeServices.layer),
+      ),
+    ),
+  );
+});
 
 it.live("serves the existing history through a separate worker and catches up after it stops", () =>
   Effect.gen(function* () {

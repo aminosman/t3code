@@ -348,6 +348,14 @@ const EMBED_HEAD = 1200;
 const EMBED_TAIL = 800;
 /** An agent's one-line "let me check" is not worth a vector. */
 const EMBED_MIN_ASSISTANT_CHARS = 200;
+/**
+ * The meetings folder is read under the catch-up lock. A read that never
+ * returns (Dec 14 2026: one fs callback never came back) held that lock for
+ * good, and every search waited behind it; past this, the catch-up gives up.
+ */
+const MEETINGS_READ_TIMEOUT = "30 seconds";
+/** The usage record waits this long for the lock, then is dropped. */
+const USAGE_LOCK_TIMEOUT = "2 seconds";
 const MEANING_POOL = 80;
 // Set against the evaluation (HistorySearch.eval.test.ts) on a live index,
 // embeddinggemma at 768 dimensions: passages that answer a question score
@@ -647,6 +655,7 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
     const onDisk = yield* Meetings.scan(meetingsDir).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
+      Effect.timeout(MEETINGS_READ_TIMEOUT),
     );
     const known = yield* sql<{ readonly meetingId: string; readonly version: string }>`
         SELECT meeting_id AS "meetingId", version AS "version" FROM roost_history_meetings
@@ -666,6 +675,7 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
       const meeting = yield* Meetings.load(meetingsDir, found.id).pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),
+        Effect.timeout(MEETINGS_READ_TIMEOUT),
       );
       if (meeting !== null) changed.push({ meeting, version: found.version });
     }
@@ -728,7 +738,15 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
     const now = yield* Clock.currentTimeMillis;
     const last = yield* Ref.get(lastSync);
     if (last !== null && now - last < SYNC_INTERVAL_MS) return;
-    yield* catchUpNow;
+    // A catch-up that cannot finish leaves the index as it was; a search over
+    // that answers better than a search that fails with it.
+    yield* catchUpNow.pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("history search: catch-up failed, searching what is indexed").pipe(
+          Effect.annotateLogs({ cause: String(cause) }),
+        ),
+      ),
+    );
   });
 
   const embeddingCounts = sql<{ readonly embedded: number; readonly pending: number }>`
@@ -1368,6 +1386,7 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
     catchUpLock
       .withPermits(1)(effect)
       .pipe(
+        Effect.timeout(USAGE_LOCK_TIMEOUT),
         Effect.catchCause((cause) =>
           Effect.logWarning("history search: usage not recorded").pipe(
             Effect.annotateLogs({ cause: String(cause) }),

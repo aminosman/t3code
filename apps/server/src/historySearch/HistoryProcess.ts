@@ -14,6 +14,16 @@ type Output<K extends keyof HistorySearchShape> = Effect.Success<
   HistorySearchShape[K] extends (...args: never[]) => infer A ? A : HistorySearchShape[K]
 >;
 
+/**
+ * A search answers in seconds. One that has not answered by now is waiting on
+ * something that will not come (Dec 14 2026: a lock held behind a file read
+ * that never returned stalled every search for fifteen hours), so the child is
+ * restarted rather than left to hang every caller after it.
+ */
+const REQUEST_TIMEOUT = "60 seconds";
+/** A refresh drains the whole queue first, which can take a while after a long pause. */
+const REFRESH_TIMEOUT = "10 minutes";
+
 export const layer = Layer.effect(
   HistorySearch,
   Effect.gen(function* () {
@@ -91,7 +101,21 @@ export const layer = Layer.effect(
           waiting.delete(id);
           outgoing.delete(id);
         });
-      });
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: method === "refresh" ? REFRESH_TIMEOUT : REQUEST_TIMEOUT,
+          orElse: () =>
+            Effect.sync(() => child?.kill()).pipe(
+              Effect.andThen(
+                Effect.fail(
+                  new HistorySearchError({
+                    reason: "History indexer did not answer and was restarted. Retry the request.",
+                  }),
+                ),
+              ),
+            ),
+        }),
+      );
     return HistorySearch.of({
       search: Effect.fn("HistorySearch.search")((input) => request("search", input)),
       readMessages: Effect.fn("HistorySearch.readMessages")((input) =>
