@@ -1,6 +1,7 @@
 // Catch up from projections rather than re-tokenizing every streamed delta.
 // FTS and optional local embeddings share a rebuildable index outside migrations.
 // Search usage stays on this Mac.
+import * as NodeURL from "node:url";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -10,13 +11,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import * as Embedder from "./Embedder.ts";
 import * as Meetings from "./Meetings.ts";
 
@@ -367,7 +365,7 @@ const NEAR_BEST = 0.9;
 const FUSION_K = 20;
 
 /** Vectors are comparable only within one model at one width. */
-const vectorSpace = (model: string) =>
+export const vectorSpace = (model: string) =>
   model === "none" ? model : `${model}@${Embedder.DIMENSIONS}`;
 
 const forEmbedding = (text: string) =>
@@ -396,6 +394,8 @@ const clamp = (value: number | undefined, fallback: number, max: number) =>
   Math.max(0, Math.min(max, Math.trunc(value ?? fallback)));
 
 export interface HistorySearchOptions {
+  /** Production searches use an independent index with a read-only source attached. */
+  readonly sourcePath?: string;
   /** Where meetings are kept. Default: `meetings.dir` from tui's config, else ~/Meetings. */
   readonly meetingsDir?: string | undefined;
 }
@@ -413,9 +413,9 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
     // The index reads threads and messages through these two views, in the
     // shape the V1 projection had, so the queries below stay as they were.
     // Rebuilt every launch: the V2 tables underneath are upstream's to change.
-    yield* sql`DROP VIEW IF EXISTS roost_threads`;
+    yield* sql`DROP VIEW IF EXISTS temp.roost_threads`;
     yield* sql`
-        CREATE VIEW roost_threads AS
+        CREATE TEMP VIEW roost_threads AS
         SELECT
           thread_id,
           project_id,
@@ -426,16 +426,16 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
           deleted_at
         FROM orchestration_v2_projection_threads
       `;
-    yield* sql`DROP VIEW IF EXISTS roost_thread_messages`;
+    yield* sql`DROP VIEW IF EXISTS temp.roost_thread_messages`;
     // Keep uncopied V1 messages and reasoning searchable during the V2 import.
     // V2 never copies reasoning into the message projection.
     const legacy = yield* sql<{ readonly name: string }>`
-        SELECT name FROM sqlite_master
+        SELECT name FROM ${options.sourcePath ? sql`source.sqlite_master` : sql`main.sqlite_master`}
         WHERE type = 'table' AND name = 'projection_thread_messages'
       `;
     yield* legacy.length === 0
       ? sql`
-            CREATE VIEW roost_thread_messages AS
+            CREATE TEMP VIEW roost_thread_messages AS
             SELECT
               message_id, thread_id, role,
               coalesce(json_extract(payload_json, '$.text'), '') AS text,
@@ -444,7 +444,7 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
             WHERE role IN ('user', 'assistant')
           `
       : sql`
-            CREATE VIEW roost_thread_messages AS
+            CREATE TEMP VIEW roost_thread_messages AS
             SELECT
               message_id, thread_id, role,
               coalesce(json_extract(payload_json, '$.text'), '') AS text,
@@ -555,6 +555,29 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
         )
       `;
   });
+
+  if (options.sourcePath) {
+    const url = NodeURL.pathToFileURL(options.sourcePath);
+    url.searchParams.set("mode", "ro");
+    yield* sql`PRAGMA journal_mode = WAL`;
+    yield* sql`ATTACH DATABASE ${url.href} AS source`;
+  }
+  yield* ensureSchema;
+  if (options.sourcePath) {
+    // Preserve feedback IDs and their search records on the first move to a separate index.
+    yield* sql`CREATE TABLE IF NOT EXISTS roost_history_imports (name TEXT PRIMARY KEY)`;
+    const copied = yield* sql`SELECT 1 FROM roost_history_imports WHERE name='usage'`;
+    if (!copied.length) {
+      const old = yield* sql`SELECT 1 FROM source.sqlite_schema WHERE name='roost_history_usage'`;
+      yield* sql.withTransaction(
+        Effect.gen(function* () {
+          if (old.length)
+            yield* sql`INSERT INTO main.roost_history_usage SELECT * FROM source.roost_history_usage`;
+          yield* sql`INSERT INTO roost_history_imports VALUES ('usage')`;
+        }),
+      );
+    }
+  }
 
   const dropMarked = Effect.gen(function* () {
     yield* sql`
@@ -694,14 +717,14 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
   const catchUpLock = yield* Semaphore.make(1);
   const catchUpNow = catchUpLock.withPermits(1)(
     Effect.gen(function* () {
-      if ((yield* Ref.get(lastSync)) === null) yield* ensureSchema;
-      yield* sql.withTransaction(catchUpThreads);
+      if (!options.sourcePath) yield* sql.withTransaction(catchUpThreads);
       yield* catchUpMeetings;
       yield* Ref.set(lastSync, yield* Clock.currentTimeMillis);
     }),
   );
 
   const sync = Effect.gen(function* () {
+    if (options.sourcePath) return;
     const now = yield* Clock.currentTimeMillis;
     const last = yield* Ref.get(lastSync);
     if (last !== null && now - last < SYNC_INTERVAL_MS) return;
@@ -756,7 +779,8 @@ const make = Effect.fn("HistorySearch.make")(function* (options: HistorySearchOp
           for (const [index, doc] of worth.entries()) {
             yield* sql`
                 INSERT OR REPLACE INTO roost_history_vectors (doc_id, model, vector)
-                VALUES (${doc.id}, ${vectorSpace(status.model)}, ${Embedder.quantize(vectors[index]!)})
+                SELECT ${doc.id}, ${vectorSpace(status.model)}, ${Embedder.quantize(vectors[index]!)}
+                WHERE EXISTS (SELECT 1 FROM roost_history_docs WHERE id = ${doc.id})
               `;
           }
           if (worth.length > 0) {
@@ -1824,34 +1848,3 @@ export const layerWith = (options: HistorySearchOptions) =>
   Layer.effect(HistorySearch, make(options));
 
 export const layer = layerWith({});
-
-const FOLLOW_INTERVAL = "3 seconds";
-/** Meetings announce nothing; their folder is looked at this often instead. */
-const MEETINGS_EVERY_TICKS = 20;
-
-// Coalesce thread events into catch-ups rather than indexing each delta.
-// Meeting files emit no events, so refresh them periodically.
-export const followLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const search = yield* HistorySearch;
-    const threads = yield* ThreadManagementService;
-    const dirty = yield* Ref.make(false);
-    const ticks = yield* Ref.make(0);
-    yield* threads.streamDomainEvents.pipe(
-      Stream.runForEach(() => Ref.set(dirty, true)),
-      Effect.forkScoped,
-    );
-    yield* Effect.gen(function* () {
-      const tick = yield* Ref.updateAndGet(ticks, (count) => count + 1);
-      const moved = yield* Ref.getAndSet(dirty, false);
-      if (!moved && tick % MEETINGS_EVERY_TICKS !== 0) return;
-      yield* search.refresh.pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("history search index fell behind").pipe(
-            Effect.annotateLogs({ reason: error.reason }),
-          ),
-        ),
-      );
-    }).pipe(Effect.repeat(Schedule.spaced(FOLLOW_INTERVAL)), Effect.forkScoped);
-  }),
-);

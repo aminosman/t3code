@@ -1,6 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off - the meetings fixture is a real
 // folder on disk, written once before any layer is built.
 import * as NodeFS from "node:fs";
+import * as NodeSqlite from "node:sqlite";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as FileSystem from "effect/FileSystem";
+import * as HistoryProcess from "./HistoryProcess.ts";
+import { ServerConfig } from "../config.ts";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
@@ -10,14 +15,9 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts";
-
-import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Embedder from "./Embedder.ts";
 import * as HistorySearch from "./HistorySearch.ts";
@@ -629,53 +629,6 @@ layer("HistorySearch", (it) => {
   );
 });
 
-it.effect("builds the index at launch and folds in new messages as thread events arrive", () =>
-  Effect.gen(function* () {
-    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
-    const persistence = SqlitePersistence.layerMemory;
-    const seeded = Layer.effectDiscard(
-      Effect.gen(function* () {
-        yield* addProject("p-live", "live");
-        yield* addThread("t-live", "p-live", "Live");
-        yield* addMessage("l1", "t-live", "user", "gondola", "2026-09-07T10:00:00.000Z");
-      }),
-    );
-    const live = HistorySearch.followLayer.pipe(
-      Layer.provideMerge(HistorySearchTest),
-      Layer.provide(
-        Layer.mock(ThreadManagementService)({ streamDomainEvents: Stream.fromQueue(events) }),
-      ),
-      Layer.provideMerge(seeded),
-      Layer.provideMerge(persistence),
-      Layer.provide(NodeServices.layer),
-    );
-    yield* Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const indexed = (word: string) =>
-        sql<{ readonly count: number }>`
-          SELECT COUNT(*) AS "count" FROM roost_history_search WHERE roost_history_search MATCH ${word}
-        `.pipe(Effect.map((rows) => rows[0]?.count ?? 0));
-
-      // Nobody has searched: the launch build alone put it there.
-      yield* Effect.yieldNow;
-      yield* TestClock.adjust("1 second");
-      assert.strictEqual(yield* indexed("gondola"), 1);
-      // Its meetings scan reads real files outside any transaction; let it
-      // finish so the follower below is not left waiting on it.
-      yield* (yield* HistorySearch.HistorySearch).refresh;
-
-      yield* addMessage("l2", "t-live", "assistant", "funicular", "2026-09-07T10:01:00.000Z");
-      yield* TestClock.adjust("4 seconds");
-      // Nothing said anything moved, so nothing was read.
-      assert.strictEqual(yield* indexed("funicular"), 0);
-
-      yield* Queue.offer(events, { type: "message.updated" } as OrchestrationV2DomainEvent);
-      yield* TestClock.adjust("4 seconds");
-      assert.strictEqual(yield* indexed("funicular"), 1);
-    }).pipe(Effect.provide(live));
-  }),
-);
-
 it.effect("finds by meaning what shares no word with the question, and says which way", () =>
   Effect.gen(function* () {
     const search = yield* HistorySearch.HistorySearch;
@@ -853,4 +806,69 @@ it.effect("keeps a record of its use: the search, what was opened from it, and t
       ),
     ),
   ),
+);
+
+it.live("serves the existing history through a separate worker and catches up after it stops", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const directory = yield* fs.makeTempDirectoryScoped();
+    const config = yield* ServerConfig.pipe(
+      Effect.provide(ServerConfig.layerTest(directory, directory)),
+    );
+    const { dbPath } = config;
+    const worker = HistoryProcess.layer.pipe(
+      Layer.provide(Layer.succeed(ServerConfig, config)),
+      Layer.provide(
+        Layer.succeed(HostProcess.Environment, {
+          ...process.env,
+          HOME: directory,
+          OLLAMA_HOST: "http://127.0.0.1:1",
+        }),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* addProject("p-worker", "Worker");
+      yield* addThread("t-worker", "p-worker", "Hill trip");
+      yield* addMessage("m-worker", "t-worker", "user", "funicular", "2026-09-07T10:00:00Z");
+      const caller = { threadId: "asking", provider: "test" };
+      // Simulate an upgrade from an existing installation, including its feedback IDs.
+      const original = yield* Effect.gen(function* () {
+        const old = yield* HistorySearch.HistorySearch;
+        yield* old.refresh;
+        return yield* old.search({ query: "funicular", caller });
+      }).pipe(Effect.provide(HistorySearchTest));
+      yield* Effect.gen(function* () {
+        const search = yield* HistorySearch.HistorySearch;
+        yield* search.refresh;
+        const found = yield* search.search({ query: "funicular", caller });
+        assert.deepEqual(
+          found.results.map((r) => r.id),
+          ["t-worker"],
+        );
+        assert.isAbove(found.searchId!, original.searchId!);
+      }).pipe(Effect.provide(worker));
+      // The indexer is offline and a separate connection owns the index write lock.
+      // A chat edit still commits, queues once, and is visible through the normal read path.
+      using busyIndex = new NodeSqlite.DatabaseSync(dbPath + ".history.sqlite");
+      busyIndex.exec("BEGIN IMMEDIATE");
+      try {
+        yield* sql`UPDATE orchestration_v2_projection_messages SET payload_json=json_set(payload_json,'$.text','toboggan') WHERE message_id='m-worker'`;
+        const pending = yield* sql`SELECT doc_key FROM roost_history_queue`;
+        assert.lengthOf(pending, 1);
+      } finally {
+        busyIndex.exec("ROLLBACK");
+      }
+      yield* Effect.gen(function* () {
+        const search = yield* HistorySearch.HistorySearch;
+        yield* search.refresh;
+        assert.lengthOf((yield* search.search({ query: "funicular" })).results, 0);
+        assert.lengthOf((yield* search.search({ query: "toboggan" })).results, 1);
+        yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE message_id='m-worker'`;
+        yield* search.refresh;
+        assert.lengthOf((yield* search.search({ query: "toboggan" })).results, 0);
+        assert.lengthOf(yield* sql`SELECT doc_key FROM roost_history_queue`, 0);
+      }).pipe(Effect.provide(worker));
+    }).pipe(Effect.provide(SqlitePersistence.layerFromPath(dbPath)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
