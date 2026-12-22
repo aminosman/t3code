@@ -8,11 +8,12 @@ import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { useMessages } from "gt-react";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
-import { searchableSetting } from "./settingsSearch";
+import { useSearchableSetting } from "./settingsSearch";
 
 function DeviceRow({
   device,
@@ -23,6 +24,7 @@ function DeviceRow({
   environmentId: EnvironmentId;
   onRemoved: () => void;
 }) {
+  const m = useMessages();
   const remove = useAtomCommand(serverEnvironment.removePushDevice, { reportFailure: false });
   const test = useAtomCommand(serverEnvironment.testPushDevice, { reportFailure: false });
   const [busy, setBusy] = useState<"test" | "remove" | null>(null);
@@ -81,7 +83,7 @@ function DeviceRow({
         <p className="truncate text-xs text-muted-foreground">
           {device.pushEnvironment === "production" ? "App Store / TestFlight" : "Development build"}
           {" · registered "}
-          {formatRelativeTimeLabel(new Date(device.registeredAt).toISOString())}
+          {formatRelativeTimeLabel(new Date(device.registeredAt).toISOString(), m)}
           {" · token …"}
           {device.tokenSuffix}
         </p>
@@ -102,6 +104,7 @@ function DeviceRow({
 }
 
 export function NotifiedDevicesSettingsSection() {
+  const searchableSetting = useSearchableSetting();
   const environmentId = usePrimaryEnvironmentId();
   const list = useEnvironmentQuery(
     environmentId === null ? null : serverEnvironment.pushDevices({ environmentId, input: {} }),

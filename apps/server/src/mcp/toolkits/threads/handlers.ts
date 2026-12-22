@@ -9,7 +9,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -117,7 +117,7 @@ const makeHandlers = Effect.gen(function* () {
   const history = yield* HistorySearch;
   const providerRegistry = yield* ProviderRegistry;
   const sendsByCaller = yield* Ref.make<ReadonlyMap<string, ReadonlyArray<number>>>(new Map());
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
 
   const requireScope = Effect.gen(function* () {
     const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -441,10 +441,10 @@ const makeHandlers = Effect.gen(function* () {
       yield* threads
         .sendToThread({
           projectId: target.projectId,
-          commandId: CommandId.make(yield* crypto.randomUUIDv4().pipe(Effect.orDie)),
+          commandId: CommandId.make(yield* random.uuidV4()),
           threadId: target.id,
           senderThreadId: caller.id,
-          messageId: MessageId.make(yield* crypto.randomUUIDv4().pipe(Effect.orDie)),
+          messageId: MessageId.make(yield* random.uuidV4()),
           text,
           attachments: [],
           mode: "auto",
@@ -526,7 +526,7 @@ const makeHandlers = Effect.gen(function* () {
         input.threadId,
         `no active thread with id ${input.threadId} (already archived, or never existed)`,
       );
-      const commandId = CommandId.make(yield* crypto.randomUUIDv4().pipe(Effect.orDie));
+      const commandId = CommandId.make(yield* random.uuidV4());
       yield* threads
         .dispatch({ type: "thread.archive", commandId, threadId: input.threadId })
         .pipe(Effect.mapError(failWith("could not archive the thread")));

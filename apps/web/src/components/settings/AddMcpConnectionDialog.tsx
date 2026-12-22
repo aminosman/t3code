@@ -57,7 +57,8 @@ interface EnvRow {
   /** Stable per row so edits keep focus; env names are not unique while typing. */
   readonly key: string;
   readonly name: string;
-  readonly value: string;
+  /** Text, or a reference into one of the server's secret providers. */
+  readonly value: ProviderInstanceEnvironmentVariable["value"];
   readonly sensitive: boolean;
   readonly valueRedacted?: boolean;
 }
@@ -401,9 +402,11 @@ export function AddMcpConnectionDialog({
                         type={row.sensitive ? "password" : "text"}
                         autoComplete="off"
                         placeholder={
-                          row.valueRedacted ? "Stored secret - enter a new value to replace" : ""
+                          row.valueRedacted || typeof row.value !== "string"
+                            ? "Stored secret - enter a new value to replace"
+                            : ""
                         }
-                        value={row.value}
+                        value={typeof row.value === "string" ? row.value : ""}
                         onChange={(event) => updateEnv(index, { value: event.target.value })}
                       />
                       <label className="flex items-center gap-1 text-xs text-muted-foreground">

@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
@@ -219,7 +220,7 @@ const makeHarness = Effect.gen(function* () {
       ? shell(threadId, homeProjectId, "spawned", "2026-09-19T10:06:00.000Z")
       : null);
   const layer = McpHttpServer.layerThreadsToolkit.pipe(
-    Layer.provideMerge(McpServer.McpServer.layer),
+    Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(
       Layer.mock(ThreadManagementService)({
         getShellSnapshot: (options) =>
@@ -424,7 +425,7 @@ const makeHarness = Effect.gen(function* () {
           ),
       }),
     ),
-    Layer.provide(NodeServices.layer),
+    Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
   );
   return { dispatched, sent, searched, usage, layer };
 });

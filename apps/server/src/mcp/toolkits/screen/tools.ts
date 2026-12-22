@@ -1,7 +1,7 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as TuiInbox from "../../../tuiInbox/TuiInbox.ts";
@@ -35,9 +35,10 @@ const ScreenHandOverTool = Tool.make("t3_screen_hand_over", {
     ThreadManagementService.ThreadManagementService,
     TuiScreen.TuiScreen,
     TuiInbox.TuiInbox,
-    Crypto.Crypto,
+    SecureRandom.SecureRandom,
   ],
 })
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Title, "Hand the screen to the user")
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, true);

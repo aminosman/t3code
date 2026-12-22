@@ -1,7 +1,7 @@
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 // The fake upstream and the assertions trade opaque JSON-RPC bodies.
-// @effect-diagnostics preferSchemaOverJson:off
 import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { McpConnectionId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
@@ -207,9 +207,10 @@ describe("McpConnectionProxy", () => {
         Layer.mergeAll(
           NodeHttpServer.layerTest,
           ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-proxy-outer-" }).pipe(
-            Layer.provide(NodeServices.layer),
+            Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
           ),
           NodeServices.layer,
+          NodeCrypto.layer,
         ),
       ),
     ),
@@ -272,9 +273,10 @@ describe("McpConnectionProxy", () => {
         Layer.mergeAll(
           NodeHttpServer.layerTest,
           ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-proxy-outer-" }).pipe(
-            Layer.provide(NodeServices.layer),
+            Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
           ),
           NodeServices.layer,
+          NodeCrypto.layer,
         ),
       ),
     ),
@@ -295,9 +297,10 @@ describe("McpConnectionProxy", () => {
         Layer.mergeAll(
           NodeHttpServer.layerTest,
           ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-proxy-outer-" }).pipe(
-            Layer.provide(NodeServices.layer),
+            Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
           ),
           NodeServices.layer,
+          NodeCrypto.layer,
         ),
       ),
     ),

@@ -1,7 +1,8 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { AsyncResult } from "effect/reactivity";
 
-import { mobilePreferencesAtom, updateMobilePreferencesAtom } from "../../state/preferences";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 
 export type ThreadSortPreference = "updated_at" | "created_at" | "manual";
 
@@ -20,7 +21,7 @@ export function useThreadSortOrder(): readonly [
   (order: ThreadSortPreference) => void,
 ] {
   const preferences = useAtomValue(mobilePreferencesAtom);
-  const save = useAtomSet(updateMobilePreferencesAtom);
+  const save = useAtomCommand(saveMobilePreferences);
   const order = AsyncResult.isSuccess(preferences)
     ? (preferences.value.threadSortOrder ?? "updated_at")
     : "updated_at";

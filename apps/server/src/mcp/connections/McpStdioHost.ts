@@ -1,7 +1,6 @@
 // The host relays opaque JSON-RPC between agents and a stdio MCP server.
-// @effect-diagnostics preferSchemaOverJson:off
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -127,7 +126,7 @@ const makeLineFramer = () => {
 
 const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
   const layerScope = yield* Effect.scope;
   const running = new Map<string, Running>();
   const starting = new Map<string, Semaphore.Semaphore>();
@@ -369,7 +368,7 @@ const make = Effect.gen(function* () {
     if (envelope.method === "initialize") {
       const entry = yield* ensureRunning(id, spec);
       const result = yield* Deferred.await(entry.initialized);
-      const sessionId = yield* crypto.randomUUIDv4().pipe(Effect.orDie);
+      const sessionId = yield* random.uuidV4();
       entry.sessions.add(sessionId);
       const serverResult =
         typeof result === "object" && result !== null ? (result as Record<string, unknown>) : {};

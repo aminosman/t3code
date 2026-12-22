@@ -13,7 +13,7 @@ import {
   toggleCollapsedGroup,
   type LegacyListItem,
 } from "./legacyThreadList";
-import type { ThreadListV2ListItem } from "./threadListV2";
+import type { ThreadListRowItem } from "./threadList";
 
 const local = EnvironmentId.make("local");
 const remote = EnvironmentId.make("remote");
@@ -39,6 +39,8 @@ function scope(key: string, projects: EnvironmentProject[]): HomeProjectScope {
     representative: projects[0]!,
     projects,
     projectRefs: projects.map((p) => ({ environmentId: p.environmentId, projectId: p.id })),
+    pinned: false,
+    archived: false,
   };
 }
 
@@ -50,7 +52,7 @@ function row(
     readonly ownedDepth?: number;
     readonly timeLabel?: string;
   } = {},
-): ThreadListV2ListItem {
+): ThreadListRowItem {
   const thread: EnvironmentThreadShell = makeThreadShellFixture({
     environmentId: owner.environmentId,
     projectId: owner.id,
@@ -60,11 +62,11 @@ function row(
     latestUserMessageAt: null,
   });
   return {
-    type: "v2-thread",
+    type: "list-thread",
     key: id,
     item: {
       thread,
-      ownedDepth: input.ownedDepth,
+      ...(input.ownedDepth === undefined ? {} : { ownedDepth: input.ownedDepth }),
       variant: "card",
       snoozed: false,
       pinned: false,
@@ -73,9 +75,9 @@ function row(
     },
     snoozeWakeLabelText: undefined,
     timeLabel: input.timeLabel ?? "1m",
-    snoozePresetMinute: undefined,
     showTrailingDivider: true,
     hasQueuedMessages: false,
+    reorderSupported: false,
     canMoveUp: false,
     canMoveDown: false,
   };
@@ -88,7 +90,7 @@ function shape(items: ReadonlyArray<LegacyListItem>) {
         return `# ${item.title} (${item.threadCount})${item.collapsed ? " collapsed" : ""}${item.newThreadTarget ? " +" : ""}`;
       case "legacy-show-more":
         return `more ${item.hiddenCount}${item.canShowLess ? " less" : ""}`;
-      case "v2-thread":
+      case "list-thread":
         return `${item.key}${item.showTrailingDivider ? "" : " ."}`;
       default:
         return item.type;
@@ -167,7 +169,7 @@ describe("buildLegacyThreadList", () => {
       searching: false,
       projectSortOrder: "updated_at",
     });
-    expect(items.flatMap((item) => (item.type === "v2-thread" ? [item.timeLabel] : []))).toEqual([
+    expect(items.flatMap((item) => (item.type === "list-thread" ? [item.timeLabel] : []))).toEqual([
       "3h",
       "5m",
     ]);

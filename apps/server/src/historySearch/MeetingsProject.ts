@@ -10,7 +10,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -64,7 +64,7 @@ export const ensureMeetingsProject = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const projects = yield* ProjectService.ProjectService;
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
   const workspaceRoot = yield* meetingsRoot;
   if (workspaceRoot === null) {
     return yield* new MeetingsProjectError({
@@ -81,9 +81,7 @@ export const ensureMeetingsProject = Effect.gen(function* () {
       yield* fs.writeFileString(target, text).pipe(Effect.ignore);
     }
   }
-  const id = yield* crypto
-    .randomUUIDv4()
-    .pipe(Effect.mapError((cause) => new MeetingsProjectError({ message: String(cause) })));
+  const id = yield* random.uuidV4();
   const bootstrapped = yield* projects
     .bootstrap({
       commandId: CommandId.make(`meetings-project:${id}`),
@@ -119,10 +117,8 @@ export const askMeetings = Effect.fn("MeetingsProject.askMeetings")(function* (i
   readonly threadId?: string | undefined;
 }) {
   const { projectId, workspaceRoot } = yield* ensureMeetingsProject;
-  const crypto = yield* Crypto.Crypto;
-  const uuid = crypto
-    .randomUUIDv4()
-    .pipe(Effect.mapError((cause) => new MeetingsProjectError({ message: String(cause) })));
+  const random = yield* SecureRandom.SecureRandom;
+  const uuid = random.uuidV4();
   const question = input.question.trim();
   const meetingId =
     input.meetingId !== undefined && Meetings.isMeetingId(input.meetingId) ? input.meetingId : null;

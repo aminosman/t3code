@@ -1,6 +1,6 @@
 import type { HistoryMeetingPart, HistoryMeetingSummary } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { MessageCircleIcon, NotebookPenIcon, SearchIcon, SparklesIcon } from "lucide-react";
+import { MessageCircleIcon, NotebookPenIcon, SearchIcon, BotIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useEnvironmentQuery } from "~/state/query";
@@ -163,7 +163,7 @@ export function MeetingsHome() {
                 disabled={asking}
                 className="mb-7 flex w-full items-center gap-2.5 rounded-xl border border-(--mt-hairline) bg-(--mt-raised) px-4 py-3.5 text-left text-sm font-medium hover:bg-(--mt-hover) disabled:opacity-60"
               >
-                <SparklesIcon className="size-4 text-(--mt-accent)" />
+                <BotIcon className="size-4 text-(--mt-accent)" />
                 <span className="flex-1">Ask your agent across all meetings: “{settled}”</span>
                 <span className="text-xs text-(--mt-ink-3)">{asking ? "Asking…" : "↩"}</span>
               </button>

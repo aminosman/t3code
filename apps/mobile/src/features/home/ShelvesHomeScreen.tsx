@@ -49,8 +49,8 @@ import {
   type ShelfKind,
 } from "./shelves";
 import { useTuiEnvironment } from "./use-tui-environment";
-import { useSelectWorkspaceTab } from "../workspace/useSelectWorkspaceTab";
-import { workspaceTabsFootprint } from "../workspace/workspace-tabs-state";
+import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
+import { workspaceTabsFootprint } from "../layout/workspace/workspace-tabs-state";
 
 const CARD_WIDTH = 232;
 const CARD_HEIGHT = 136;
@@ -181,7 +181,7 @@ function ShelfCardView(props: {
             onPress={props.onShowAgents}
             className="flex-row items-center gap-1 rounded-full border border-gr-hairline px-2 py-0.5 active:bg-gr-sunken"
           >
-            <SymbolView name="sparkles" size={10} tintColorClassName="accent-gr-ink-2" />
+            <SymbolView name="robot" size={10} tintColorClassName="accent-gr-ink-2" />
             <Text className="text-[12px] text-gr-ink-2">
               {card.agentsWorking > 0
                 ? `${card.agentsWorking}/${card.agentCount}`

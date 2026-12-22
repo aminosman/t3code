@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
 import {
@@ -16,7 +18,6 @@ import {
 } from "@t3tools/client-runtime/voice/realtimeSession";
 import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { View } from "react-native";
@@ -35,7 +36,7 @@ import { ControlPill } from "../../components/ui/ControlPill";
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
 import { uuidv4 } from "../../lib/uuid";
 import { recordLocalDiagnostic, recordLocalDiagnosticError } from "../diagnostics/localDiagnostics";
-import { threadEnvironment, useEnvironmentThread } from "../../state/threads";
+import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { describeVoiceStartError, mintVoiceRealtimeSession } from "./mintVoiceSession";
@@ -73,8 +74,9 @@ export function VoiceOracleScreen({ route }: VoiceOracleScreenProps) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
-  const threadState = useEnvironmentThread(environmentId, threadId);
-  const thread = Option.getOrNull(threadState.data);
+  const thread = useAtomValue(
+    environmentThreadDetails.threadAtom(scopeThreadRef(environmentId, threadId)),
+  );
   const { selectedThread } = useThreadSelection();
   const shell = selectedThread?.id === threadId ? selectedThread : null;
 
@@ -94,7 +96,7 @@ export function VoiceOracleScreen({ route }: VoiceOracleScreenProps) {
   const view = voiceOracleThreadView({
     threadTitle: shell?.title ?? "this thread",
     projectName: null,
-    projection: thread,
+    projection: thread?.projection ?? null,
     shell,
   });
   const readView = useEffectEvent(() => view);

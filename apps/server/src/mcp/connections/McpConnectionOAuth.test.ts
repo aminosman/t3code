@@ -1,8 +1,8 @@
 // Fake authorization servers answer with hand-built JSON bodies.
-// @effect-diagnostics preferSchemaOverJson:off
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -199,7 +199,9 @@ describe("McpConnectionOAuth", () => {
 
   it.effect("makes a verifier whose SHA-256 is the challenge", () =>
     Effect.gen(function* () {
-      const pkce = yield* McpConnectionOAuth.makePkce().pipe(Effect.provide(NodeServices.layer));
+      const pkce = yield* McpConnectionOAuth.makePkce().pipe(
+        Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+      );
       const digest = yield* Effect.promise(() =>
         globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(pkce.verifier)),
       );

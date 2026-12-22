@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- real SQLite transactions exercise the triggers.
 import * as NodeSqlite from "node:sqlite";
 import { expect, it } from "vite-plus/test";
 import { installQueue, pendingBatch, acknowledge } from "./HistoryQueue.ts";

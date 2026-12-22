@@ -1,9 +1,10 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
+import { useAtomCommand } from "../../state/use-atom-command";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AsyncResult } from "effect/reactivity";
 import { memo, useState, type ComponentProps } from "react";
 
-import { mobilePreferencesAtom, updateMobilePreferencesAtom } from "../../state/preferences";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import {
   DEFAULT_GROUP_DISPLAY_STATE,
   nextGroupDisplayState,
@@ -23,15 +24,18 @@ import {
   ThreadListGroupHeader,
   ThreadListRow,
   ThreadListShowMoreRow,
+} from "./legacy-thread-list-items";
+import type {
+  ThreadListPendingRow,
+  ThreadListRow as CurrentThreadListRow,
 } from "./thread-list-items";
-import type { ThreadListV2PendingRow, ThreadListV2Row } from "./thread-list-v2-items";
-import type { ThreadListV2ListItem } from "./threadListV2";
+import type { ThreadListRowItem } from "./threadList";
 import { groupedThreadSortOrder, useThreadSortOrder } from "./use-thread-sort-order";
 
 /** The current list's rows, regrouped under project headers when the device chose the grouped list. */
 export function useLegacyThreadList(input: {
   readonly enabled: boolean;
-  readonly items: ReadonlyArray<ThreadListV2ListItem>;
+  readonly items: ReadonlyArray<ThreadListRowItem>;
   readonly scopes: ReadonlyArray<HomeProjectScope>;
   readonly searchQuery: string;
 }): {
@@ -42,7 +46,7 @@ export function useLegacyThreadList(input: {
     Readonly<Record<string, HomeGroupDisplayState>>
   >({});
   const preferences = useAtomValue(mobilePreferencesAtom);
-  const savePreferences = useAtomSet(updateMobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const [threadSortOrder] = useThreadSortOrder();
   const collapsedGroupKeys = AsyncResult.isSuccess(preferences)
     ? preferences.value.collapsedProjectGroups
@@ -78,7 +82,7 @@ export function useLegacyThreadList(input: {
 
 /** The grouped list's thread row, fed the current row's props. */
 export const LegacyThreadRow = memo(function LegacyThreadRow(
-  props: ComponentProps<typeof ThreadListV2Row>,
+  props: ComponentProps<typeof CurrentThreadListRow>,
 ) {
   return (
     <ThreadListRow
@@ -115,7 +119,7 @@ export const LegacyThreadRow = memo(function LegacyThreadRow(
 
 /** The grouped list's unsent-work row, fed the current row's props. */
 export const LegacyPendingRow = memo(function LegacyPendingRow(
-  props: ComponentProps<typeof ThreadListV2PendingRow>,
+  props: ComponentProps<typeof ThreadListPendingRow>,
 ) {
   return (
     <PendingTaskListRow

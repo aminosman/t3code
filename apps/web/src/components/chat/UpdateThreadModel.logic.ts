@@ -1,7 +1,12 @@
 // Started threads can only move to a model with compatible continuation history.
 import type { ModelSelection, ServerProvider } from "@t3tools/contracts";
 import type { ThreadShell } from "../../types";
-import { threadShellHasStarted } from "../ChatView.logic";
+
+/** Whether the thread holds history a provider would have to continue. */
+const threadShellHasStarted = (
+  shell: Pick<ThreadShell, "latestRun" | "latestUserMessageAt" | "runtime">,
+): boolean =>
+  shell.latestRun !== null || shell.latestUserMessageAt !== null || shell.runtime !== null;
 
 export const UPDATE_THREAD_MODEL_RECENT_DAYS = 3;
 

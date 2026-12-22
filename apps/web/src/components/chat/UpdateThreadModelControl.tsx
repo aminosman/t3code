@@ -13,7 +13,7 @@ import {
   resolveAppModelSelectionForInstance,
 } from "~/modelSelection";
 import { isProviderInstancePickerVisible, providerInstanceEntriesFor } from "~/providerInstances";
-import { useProjects, useThreadShells } from "~/state/entities";
+import { useProjects, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentProviders } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { threadEnvironment } from "~/state/threads";
@@ -37,7 +37,7 @@ export const UpdateThreadModelControl = memo(function UpdateThreadModelControl(p
   const settings = useEnvironmentSettings(environmentId);
   const providersByEnvironment = useEnvironmentProviders();
   const providers = providersByEnvironment.get(environmentId) ?? EMPTY_PROVIDERS;
-  const threadShells = useThreadShells();
+  const threadShells = useVisibleThreadShells();
   const projects = useProjects();
   const [pending, setPending] = useState(false);
   const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {

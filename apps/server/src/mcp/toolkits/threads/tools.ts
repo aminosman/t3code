@@ -3,7 +3,7 @@
 // is deliberately unavailable to agents.
 import { OrchestratorMcpFailure, ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -445,6 +445,7 @@ const HistorySearchTool = Tool.make("t3_history_search", {
   dependencies,
 })
   .annotate(Tool.Title, "Search threads and meetings")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
@@ -462,6 +463,7 @@ const HistoryFeedbackTool = Tool.make("t3_history_feedback", {
   dependencies,
 })
   .annotate(Tool.Title, "Rate a history search")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false);
@@ -477,6 +479,7 @@ const MeetingListTool = Tool.make("t3_meeting_list", {
   dependencies,
 })
   .annotate(Tool.Title, "List meetings")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
@@ -493,6 +496,7 @@ const MeetingReadTool = Tool.make("t3_meeting_read", {
   dependencies,
 })
   .annotate(Tool.Title, "Read a meeting")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
@@ -509,6 +513,7 @@ const ThreadListTool = Tool.make("t3_any_thread_list", {
   dependencies,
 })
   .annotate(Tool.Title, "List threads")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
@@ -527,6 +532,7 @@ const ThreadReadTool = Tool.make("t3_any_thread_read", {
   dependencies,
 })
   .annotate(Tool.Title, "Read a thread")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
@@ -544,6 +550,7 @@ const ModelListTool = Tool.make("t3_model_list", {
   dependencies,
 })
   .annotate(Tool.Title, "List models")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
@@ -582,6 +589,7 @@ const ThreadWaitTool = Tool.make("t3_any_thread_wait", {
   dependencies,
 })
   .annotate(Tool.Title, "Wait for a thread")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);

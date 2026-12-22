@@ -1,8 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off -- phone upload fixtures use real temporary folders and synchronous assertions.
+// oxlint-disable effecttsgo/node-builtin-import -- phone upload fixtures use real temporary folders and synchronous assertions.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -81,7 +82,7 @@ it.effect("waits for the audio, then writes meta.json last and leaves a retry al
 
     const loaded = yield* Meetings.load(dir, meeting.meetingId);
     assert.strictEqual(loaded?.title, "Coffee with Jordan");
-  }).pipe(Effect.provide(NodeServices.layer)),
+  }).pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer))),
 );
 
 it.effect("refuses names that are not a meeting folder", () =>
@@ -91,12 +92,12 @@ it.effect("refuses names that are not a meeting folder", () =>
       meetingId: "../escape",
     }).pipe(Effect.flip);
     assert.include(error.reason, "not a meeting name");
-  }).pipe(Effect.provide(NodeServices.layer)),
+  }).pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer))),
 );
 
 const uploadLayer = ServerSecretStore.layer.pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-phone-meeting-" })),
-  Layer.provideMerge(NodeServices.layer),
+  Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
 );
 
 it.effect(

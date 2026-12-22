@@ -6,14 +6,14 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
-import { useSidebarProjectsAndThreads } from "../meetings/sidebarWithoutMeetings";
+import { useSidebarThreadShells } from "../meetings/sidebarWithoutMeetings";
 
 const OwnedThreads = createContext<ReadonlyMap<string, readonly EnvironmentThreadShell[]>>(
   new Map(),
 );
 
 export function SidebarOwnedThreadsProvider({ children }: { children: ReactNode }) {
-  const { threads } = useSidebarProjectsAndThreads();
+  const threads = useSidebarThreadShells();
   const projects = new Map<string, EnvironmentThreadShell[]>();
   for (const thread of threads) {
     if (thread.archivedAt !== null) continue;

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- standalone Node/Electron worker entry.
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";

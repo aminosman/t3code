@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -13,7 +13,15 @@ const member = {
   title: "Old project",
   workspaceRoot: "/repo/old",
 };
-const thread = (projectId: string) => ({ environmentId, projectId: ProjectId.make(projectId) });
+const thread = (projectId: string) => {
+  const id = ThreadId.make(`thread-in-${projectId}`);
+  return {
+    id,
+    environmentId,
+    projectId: ProjectId.make(projectId),
+    lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
+  };
+};
 
 describe("planLegacyProjectRemoval", () => {
   it("counts older settled threads the client has not loaded", () => {
@@ -49,7 +57,7 @@ describe("planLegacyProjectRemoval", () => {
       unloadedThreadCount: 0,
     });
     expect(plan.threadCount).toBe(0);
-    expect(plan.confirmationMessage).toContain("archived conversation history");
+    expect(plan.confirmationMessage).toContain("Any archived threads are deleted");
   });
 });
 

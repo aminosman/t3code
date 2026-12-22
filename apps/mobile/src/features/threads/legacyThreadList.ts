@@ -1,7 +1,13 @@
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  threadListRowsAreEqual,
+  type ThreadListPendingListItem,
+  type ThreadListThreadRow,
+} from "@t3tools/client-runtime/state/thread-list";
+import { mSource } from "gt-react-native";
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
-import { relativeTime } from "../../lib/time";
 import {
   DEFAULT_GROUP_DISPLAY_STATE,
   HOME_INITIAL_VISIBLE_THREADS,
@@ -12,12 +18,8 @@ import {
   type HomeProjectScope,
   type HomeProjectSortOrder,
 } from "../home/homeThreadList";
-import {
-  threadListV2ListItemsAreEqual,
-  type ThreadListV2ListItem,
-  type ThreadListV2PendingListItem,
-  type ThreadListV2ThreadListItem,
-} from "./threadListV2";
+import type { PendingNewTask } from "../../state/use-pending-new-tasks";
+import type { ThreadListRowItem } from "./threadList";
 
 export interface LegacyGroupListItem {
   readonly type: "legacy-group";
@@ -40,9 +42,9 @@ export interface LegacyShowMoreListItem {
   readonly canShowLess: boolean;
 }
 
-export type LegacyListItem = ThreadListV2ListItem | LegacyGroupListItem | LegacyShowMoreListItem;
+export type LegacyListItem = ThreadListRowItem | LegacyGroupListItem | LegacyShowMoreListItem;
 
-type LegacyRow = ThreadListV2ThreadListItem | ThreadListV2PendingListItem;
+type LegacyRow = ThreadListThreadRow | ThreadListPendingListItem<PendingNewTask>;
 
 /**
  * The grouped list regroups the current list's rows under project headers. A block is a top-level
@@ -50,7 +52,7 @@ type LegacyRow = ThreadListV2ThreadListItem | ThreadListV2PendingListItem;
  * Rows whose project is not loaded yet trail the groups rather than disappearing.
  */
 export function buildLegacyThreadList(input: {
-  readonly items: ReadonlyArray<ThreadListV2ListItem>;
+  readonly items: ReadonlyArray<ThreadListRowItem>;
   readonly scopes: ReadonlyArray<HomeProjectScope>;
   /** Paging per group; whether a group is collapsed is saved on the device instead. */
   readonly displayStateByGroupKey: Readonly<Record<string, HomeGroupDisplayState>>;
@@ -69,12 +71,12 @@ export function buildLegacyThreadList(input: {
   const unscopedBlocks: LegacyRow[][] = [];
   let ownerBlock: LegacyRow[] | null = null;
   for (const item of input.items) {
-    if (item.type !== "v2-thread" && item.type !== "v2-pending") continue;
-    if (item.type === "v2-thread" && (item.item.ownedDepth ?? 0) > 0 && ownerBlock !== null) {
+    if (item.type !== "list-thread" && item.type !== "list-pending") continue;
+    if (item.type === "list-thread" && (item.item.ownedDepth ?? 0) > 0 && ownerBlock !== null) {
       ownerBlock.push(item);
       continue;
     }
-    const entity = item.type === "v2-thread" ? item.item.thread : item.pendingTask;
+    const entity = item.type === "list-thread" ? item.item.thread : item.pendingTask;
     const scope = scopeByProjectKey.get(scopedProjectKey(entity.environmentId, entity.projectId));
     const block: LegacyRow[] = [item];
     if (scope === undefined) {
@@ -84,7 +86,7 @@ export function buildLegacyThreadList(input: {
       if (blocks === undefined) blocksByScopeKey.set(scope.key, [block]);
       else blocks.push(block);
     }
-    ownerBlock = item.type === "v2-thread" ? block : null;
+    ownerBlock = item.type === "list-thread" ? block : null;
   }
 
   // The current list blanks the time where its status says more; the grouped row shows the time.
@@ -92,12 +94,13 @@ export function buildLegacyThreadList(input: {
     blocks.map((row, index): LegacyRow => ({
       ...row,
       showTrailingDivider: index < blocks.length - 1,
-      ...(row.type === "v2-thread" && row.timeLabel === ""
+      ...(row.type === "list-thread" && row.timeLabel === ""
         ? {
-            timeLabel: relativeTime(
+            timeLabel: formatCompactRelativeTime(
               row.item.thread.latestUserMessageAt ??
                 row.item.thread.updatedAt ??
                 row.item.thread.createdAt,
+              mSource,
             ),
           }
         : {}),
@@ -105,8 +108,10 @@ export function buildLegacyThreadList(input: {
   const listedRows = [...blocksByScopeKey.values()].flat(2);
   const sortedScopes = sortHomeProjectScopes({
     scopes: input.scopes.filter((scope) => blocksByScopeKey.has(scope.key)),
-    threads: listedRows.flatMap((row) => (row.type === "v2-thread" ? [row.item.thread] : [])),
-    pendingTasks: listedRows.flatMap((row) => (row.type === "v2-pending" ? [row.pendingTask] : [])),
+    threads: listedRows.flatMap((row) => (row.type === "list-thread" ? [row.item.thread] : [])),
+    pendingTasks: listedRows.flatMap((row) =>
+      row.type === "list-pending" ? [row.pendingTask] : [],
+    ),
     projectSortOrder: input.projectSortOrder,
   });
   const items: LegacyListItem[] = [];
@@ -183,5 +188,5 @@ export function legacyListItemsAreEqual(previous: LegacyListItem, item: LegacyLi
   ) {
     return false;
   }
-  return threadListV2ListItemsAreEqual(previous, item);
+  return threadListRowsAreEqual(previous, item);
 }

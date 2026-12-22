@@ -4,7 +4,7 @@ import {
   ChevronLeftIcon,
   FolderIcon,
   MessageCircleIcon,
-  SparkleIcon,
+  BotIcon,
   UsersIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -225,7 +225,7 @@ export function MeetingPage({ meetingId }: { meetingId: string }) {
               ? segment(
                   "notes",
                   <>
-                    <SparkleIcon className="size-3" />
+                    <BotIcon className="size-3" />
                     Notes
                   </>,
                 )

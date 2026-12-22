@@ -1,15 +1,16 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import * as Option from "effect/Option";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { RealtimeVoiceSession } from "@t3tools/client-runtime/voice/realtimeSession";
 import { expect, it, vi } from "vite-plus/test";
+import { Atom } from "effect/reactivity";
 import { makeThreadShellFixture } from "../../test-fixtures";
 
 type SessionOptions = Parameters<typeof RealtimeVoiceSession.connect>[0];
 const harness = vi.hoisted(() => ({
   shell: undefined as ReturnType<typeof makeThreadShellFixture> | undefined,
   options: undefined as SessionOptions | undefined,
+  threadAtom: (): unknown => undefined,
   connect: vi.fn(),
   close: vi.fn(),
   setMuted: vi.fn(),
@@ -48,7 +49,7 @@ vi.mock("../../components/ui/ControlPill", () => ({
 }));
 vi.mock("../../state/threads", () => ({
   threadEnvironment: { startTurn: {} },
-  useEnvironmentThread: () => ({ data: Option.none() }),
+  environmentThreadDetails: { threadAtom: () => harness.threadAtom() },
 }));
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThread: harness.shell }),
@@ -88,6 +89,8 @@ vi.mock("@t3tools/client-runtime/voice/realtimeSession", () => ({
 import { VoiceOracleScreen } from "./VoiceOracleScreen";
 
 it("updates the visible thread and live voice tools without reconnecting", async () => {
+  const noThread = Atom.make(null);
+  harness.threadAtom = () => noThread;
   harness.connect.mockClear();
   harness.close.mockClear();
   harness.setMuted.mockClear();

@@ -1,14 +1,18 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { TuiScreenEvent, TuiScreenHostEvent } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as TuiScreen from "./TuiScreen.ts";
 
-const makeScreen = TuiScreen.make.pipe(Effect.provide(NodeServices.layer));
+const makeScreen = TuiScreen.make.pipe(
+  Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+);
 
 const frame = (seq: number) => ({ seq, width: 2, height: 1, jpegBase64: `f${seq}` });
 

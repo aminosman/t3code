@@ -4,7 +4,7 @@ import type { EnvironmentId, HistoryMeetingReadOutput, ThreadId } from "@t3tools
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, MessageSquarePlusIcon, SendIcon } from "lucide-react";
 
-import { useThreadShells } from "~/state/entities";
+import { useVisibleThreadShells } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { Bars } from "./MeetingsParts";
@@ -48,7 +48,7 @@ export function MeetingThreads({
   environmentId: EnvironmentId;
   threads: ReadonlyArray<MeetingThread>;
 }) {
-  const shells = useThreadShells();
+  const shells = useVisibleThreadShells();
   const groups = groupMeetingThreads(threads);
   if (groups.length === 0) {
     return (

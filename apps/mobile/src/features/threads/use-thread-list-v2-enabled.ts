@@ -2,7 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { resolveThreadListV2Enabled } from "./threadListV2";
+
+export function resolveThreadListV2Enabled(input: {
+  readonly legacyPreference: boolean | undefined;
+  readonly preferencesLoaded: boolean;
+}): boolean {
+  return !input.preferencesLoaded || input.legacyPreference !== true;
+}
 
 /**
  * Resolved Thread List v2 state: on unless the device opted into the legacy

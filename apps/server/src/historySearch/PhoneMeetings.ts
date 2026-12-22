@@ -1,6 +1,8 @@
 // Upload audio first, then transcript and notes, then meta.json.
 // Publishing meta.json tells tui the offline recording is ready for processing.
-import * as Crypto from "effect/Crypto";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- a synchronous HMAC over a short token.
+import * as NodeCrypto from "node:crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -19,12 +21,7 @@ import type {
   HistoryPhoneMeetingUploadUrlOutput,
 } from "@t3tools/contracts";
 
-import {
-  base64UrlDecodeUtf8,
-  base64UrlEncode,
-  signPayload,
-  timingSafeEqualBase64Url,
-} from "../auth/utils.ts";
+import { base64UrlDecodeUtf8, base64UrlEncode, timingSafeEqualBase64Url } from "../auth/utils.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Meetings from "./Meetings.ts";
 
@@ -32,6 +29,9 @@ export const PHONE_MEETING_AUDIO_ROUTE_PREFIX = "/api/meetings/phone-audio";
 export const PHONE_MEETING_AUDIO_FILE = "phone.m4a";
 /** A day of speech-quality audio is far under this; it stops a runaway upload. */
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024 * 1024;
+const signPayload = (payload: string, secret: Uint8Array) =>
+  NodeCrypto.createHmac("sha256", secret).update(payload).digest("base64url");
+
 const UPLOAD_URL_TTL_MS = 30 * 60_000;
 const SIGNING_SECRET_NAME = "phone-meeting-upload-signing-key";
 
@@ -146,8 +146,8 @@ export const storeAudioUpload = Effect.fn("PhoneMeetings.storeAudio")(function* 
     return { ok: false, status: 400, detail: "Not a meeting name." } satisfies StoreAudioResult;
   }
   const finalPath = path.join(folder.value, PHONE_MEETING_AUDIO_FILE);
-  const crypto = yield* Crypto.Crypto;
-  const uploadId = yield* crypto.randomUUIDv4().pipe(Effect.orDie);
+  const random = yield* SecureRandom.SecureRandom;
+  const uploadId = yield* random.uuidV4();
   const partPath = `${finalPath}.${uploadId}.part`;
   let received = 0;
   return yield* Effect.gen(function* () {

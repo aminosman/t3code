@@ -2,7 +2,9 @@ import { StackActions } from "@react-navigation/native";
 import type { HistoryMeetingSummary } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useMemo, useState } from "react";
-import { Pressable, RefreshControl, SectionList, TextInput, View } from "react-native";
+import { Pressable, SectionList, TextInput, View } from "react-native";
+
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,7 +15,7 @@ import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { workspaceTabsFootprint } from "../workspace/workspace-tabs-state";
+import { workspaceTabsFootprint } from "../layout/workspace/workspace-tabs-state";
 import { meetingDayLabel, meetingTime } from "./meeting-notes";
 import { MeetingDayLabel, MeetingRowView } from "./meeting-rows";
 import { PhoneMeetingsHeader } from "./PhoneMeetingParts";

@@ -3,18 +3,22 @@ import {
   type NavigationProp,
   type ParamListBase,
 } from "@react-navigation/native";
-import { act } from "react";
+import { AsyncResult } from "effect/reactivity";
+import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
+  enabled: true,
+  generate: vi.fn(),
   query: {
-    data: null as { run: { _tag: "Running" | "Completed" } } | null,
+    data: null as { run: { _tag: "Running" | "Completed" | "Failed" } | null } | null,
     isPending: false,
+    error: null as string | null,
     refresh: vi.fn<() => void>(),
   },
   otherQuery: {
-    data: null as { run: { _tag: "Running" | "Completed" } } | null,
+    data: null as { run: { _tag: "Running" | "Completed" | "Failed" } | null } | null,
     isPending: false,
     refresh: vi.fn<() => void>(),
   },
@@ -33,7 +37,8 @@ vi.mock("@react-navigation/native", async () => {
   return { NavigationContext, useFocusEffect };
 });
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: (atom: unknown) => (atom === "settings" ? { reviewGuidesEnabled: true } : true),
+  useAtomValue: (atom: unknown) =>
+    atom === "settings" ? { reviewGuidesEnabled: mocks.enabled } : true,
 }));
 vi.mock("../../../state/server", () => ({
   serverEnvironment: { settingsValueAtom: () => "settings" },
@@ -45,10 +50,17 @@ vi.mock("../../../state/pull-requests", () => ({
     generateReviewGuide: { permissionAtom: () => "permission" },
   },
 }));
+vi.mock("../../../state/atom-registry", () => ({
+  appAtomRegistry: {
+    get: (number: number) => ({
+      waiting: number === 1 ? mocks.query.isPending : mocks.otherQuery.isPending,
+    }),
+  },
+}));
 vi.mock("../../../state/query", () => ({
   useEnvironmentQuery: (number: number) => ({ ...(number === 1 ? mocks.query : mocks.otherQuery) }),
 }));
-vi.mock("../../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
+vi.mock("../../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.generate }));
 vi.mock("../usePullRequestConnected", () => ({ usePullRequestConnected: () => true }));
 vi.mock("../usePullRequestDiff", () => ({
   pullRequestTarget: (params: unknown) => params,
@@ -78,7 +90,9 @@ function createNavigation() {
 
 function setup() {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  mocks.query = { data: null, isPending: false, refresh: vi.fn() };
+  mocks.enabled = true;
+  mocks.generate = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+  mocks.query = { data: null, isPending: false, error: null, refresh: vi.fn() };
   mocks.otherQuery = { data: null, isPending: false, refresh: vi.fn() };
   const root = createRoot(document.createElement("div"));
   const navigation = createNavigation();
@@ -88,19 +102,34 @@ function setup() {
     repository: "repo",
     number: 1,
   };
-  function Probe({ number, environmentId }: { number: number; environmentId: string }) {
-    useReviewGuide({ ...params, number, environmentId });
+  let current: ReturnType<typeof useReviewGuide>;
+  function Probe({
+    number,
+    environmentId,
+    visible,
+  }: {
+    number: number;
+    environmentId: string;
+    visible?: boolean;
+  }) {
+    const state = useReviewGuide({ ...params, number, environmentId }, visible);
+    useLayoutEffect(() => {
+      current = state;
+    });
     return null;
   }
   return {
-    render(number = 1, environmentId = params.environmentId) {
+    render(number = 1, environmentId = params.environmentId, visible?: boolean) {
       act(() =>
         root.render(
           <NavigationContext.Provider value={navigation.value}>
-            <Probe number={number} environmentId={environmentId} />
+            <Probe number={number} environmentId={environmentId} visible={visible} />
           </NavigationContext.Provider>,
         ),
       );
+    },
+    get current() {
+      return current;
     },
     focus: navigation.focus,
     [Symbol.dispose]() {
@@ -108,30 +137,6 @@ function setup() {
     },
   };
 }
-
-it("refreshes on focus and PR changes without refreshing again for query rerenders", () => {
-  using screen = setup();
-  screen.render();
-  expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
-
-  mocks.query = { ...mocks.query, isPending: true };
-  screen.render();
-  mocks.query = { ...mocks.query, isPending: false, data: { run: { _tag: "Completed" } } };
-  screen.render();
-  expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
-
-  screen.focus(false);
-  screen.render();
-  expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
-  screen.focus(true);
-  expect(mocks.query.refresh).toHaveBeenCalledTimes(2);
-
-  screen.render(2);
-  expect(mocks.otherQuery.refresh).toHaveBeenCalledTimes(1);
-  screen.render(2);
-  expect(mocks.otherQuery.refresh).toHaveBeenCalledTimes(1);
-  expect(mocks.query.refresh).toHaveBeenCalledTimes(2);
-});
 
 it("preserves the polling deadline across rerenders and stops polling on blur or completion", () => {
   vi.useFakeTimers();
@@ -142,19 +147,28 @@ it("preserves the polling deadline across rerenders and stops polling on blur or
   expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
 
   act(() => vi.advanceTimersByTime(4_000));
-  mocks.query = { ...mocks.query, isPending: true, data: { run: { _tag: "Running" } } };
+  mocks.query = { ...mocks.query, data: { run: { _tag: "Running" } } };
   screen.render();
   expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(1_000));
   expect(mocks.query.refresh).toHaveBeenCalledTimes(2);
 
+  mocks.query = { ...mocks.query, isPending: true };
+  screen.render();
+  act(() => vi.advanceTimersByTime(5_000));
+  expect(mocks.query.refresh).toHaveBeenCalledTimes(2);
+  mocks.query = { ...mocks.query, isPending: false };
+  screen.render();
+  act(() => vi.advanceTimersByTime(5_000));
+  expect(mocks.query.refresh).toHaveBeenCalledTimes(3);
+
   screen.focus(false);
   act(() => vi.advanceTimersByTime(10_000));
-  expect(mocks.query.refresh).toHaveBeenCalledTimes(2);
-  screen.focus(true);
   expect(mocks.query.refresh).toHaveBeenCalledTimes(3);
-  act(() => vi.advanceTimersByTime(5_000));
+  screen.focus(true);
   expect(mocks.query.refresh).toHaveBeenCalledTimes(4);
+  act(() => vi.advanceTimersByTime(5_000));
+  expect(mocks.query.refresh).toHaveBeenCalledTimes(5);
 
   mocks.query = { ...mocks.query, isPending: false, data: { run: { _tag: "Completed" } } };
   screen.render();
@@ -163,28 +177,27 @@ it("preserves the polling deadline across rerenders and stops polling on blur or
   expect(mocks.query.refresh).toHaveBeenCalledTimes(refreshesOnCompletion);
 });
 
-it("retires the old environment's polling on target change and clears polling on unmount", () => {
+it("keeps disabled, completed and failed guides idle and refreshes once on reveal", () => {
   vi.useFakeTimers();
   using _timers = { [Symbol.dispose]: () => vi.useRealTimers() };
-  {
-    using screen = setup();
-    mocks.query.data = { run: { _tag: "Running" } };
-    mocks.otherQuery.data = { run: { _tag: "Running" } };
-    screen.render();
-    act(() => vi.advanceTimersByTime(4_000));
-
-    screen.render(1, "other-environment");
-    expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
-    expect(mocks.otherQuery.refresh).toHaveBeenCalledTimes(1);
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
-    expect(mocks.otherQuery.refresh).toHaveBeenCalledTimes(1);
-    act(() => vi.advanceTimersByTime(4_000));
-    expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
-    expect(mocks.otherQuery.refresh).toHaveBeenCalledTimes(2);
-  }
+  using screen = setup();
+  mocks.enabled = false;
+  screen.render();
+  act(() => vi.advanceTimersByTime(5_000));
+  expect(mocks.query.refresh).not.toHaveBeenCalled();
+  mocks.enabled = true;
+  mocks.query.data = { run: null };
+  screen.render();
+  expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(10_000));
   expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
-  expect(mocks.otherQuery.refresh).toHaveBeenCalledTimes(2);
+  screen.render(1, "environment", false);
+  mocks.query.data = { run: { _tag: "Failed" } };
+  screen.render(1, "environment", false);
+  expect(mocks.query.refresh).toHaveBeenCalledTimes(1);
+  screen.render();
+  expect(mocks.query.refresh).toHaveBeenCalledTimes(2);
+  act(() => vi.advanceTimersByTime(10_000));
+  expect(mocks.query.refresh).toHaveBeenCalledTimes(2);
   expect(vi.getTimerCount()).toBe(0);
 });

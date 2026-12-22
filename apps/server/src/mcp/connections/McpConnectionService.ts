@@ -1,10 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off - A fixed loopback OAuth redirect is a Node HTTP boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- A fixed loopback OAuth redirect is a Node HTTP boundary.
 import * as NodeHttp from "node:http";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
+import * as Digest from "effect/crypto/Digest";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -227,13 +228,16 @@ const make = Effect.gen(function* () {
   // The OAuth helpers need the HTTP client and crypto; capture exactly those
   // so the service's methods carry no requirements of their own.
   const httpClient = yield* HttpClient.HttpClient;
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
   const httpServices = Context.make(HttpClient.HttpClient, httpClient).pipe(
-    Context.add(Crypto.Crypto, crypto),
+    Context.add(SecureRandom.SecureRandom, random),
+    Context.add(Digest.Digest, yield* Digest.Digest),
   );
   const provided =
     <Args extends ReadonlyArray<unknown>, A, E>(
-      method: (...args: Args) => Effect.Effect<A, E, HttpClient.HttpClient | Crypto.Crypto>,
+      method: (
+        ...args: Args
+      ) => Effect.Effect<A, E, HttpClient.HttpClient | SecureRandom.SecureRandom | Digest.Digest>,
     ) =>
     (...args: Args) =>
       method(...args).pipe(Effect.provide(httpServices));
@@ -743,6 +747,8 @@ const make = Effect.gen(function* () {
       if (value !== undefined) env[name] = value;
     }
     for (const variable of transport.env) {
+      // The connection editor stores plain values only, never a secret provider's reference.
+      if (typeof variable.value !== "string") continue;
       if (variable.sensitive && variable.value.length === 0) continue;
       env[variable.name] = variable.value;
     }

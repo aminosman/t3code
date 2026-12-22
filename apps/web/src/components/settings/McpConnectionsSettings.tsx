@@ -35,7 +35,7 @@ import { toastManager } from "../ui/toast";
 import { AddMcpConnectionDialog } from "./AddMcpConnectionDialog";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { searchableSetting } from "./settingsSearch";
+import { useSearchableSetting } from "./settingsSearch";
 
 /**
  * Settings > MCP connections. Definitions are per environment; sign-in state
@@ -43,6 +43,7 @@ import { searchableSetting } from "./settingsSearch";
  * environment scope every project on that environment is listed.
  */
 export function McpConnectionsSettingsPanel() {
+  const searchableSetting = useSearchableSetting();
   const { environment: selected, scope, groups } = useSettingsScope();
   const connected = selected?.connection.phase === "connected" && selected.serverConfig !== null;
   const environmentId = connected ? selected.environmentId : null;

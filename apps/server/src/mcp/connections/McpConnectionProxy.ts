@@ -1,5 +1,4 @@
 // The stdio fallback body is a one-line error envelope, not data this server decodes.
-// @effect-diagnostics preferSchemaOverJson:off
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -9,6 +8,7 @@ import {
   HttpRouter,
   HttpServerRequest,
   HttpServerResponse,
+  HttpMethod,
 } from "effect/http";
 import { McpConnectionId } from "@t3tools/contracts";
 
@@ -167,7 +167,7 @@ const proxyRoute = Effect.gen(function* () {
   });
   const send = (authorization: string | undefined) =>
     httpClient.execute(
-      HttpClientRequest.make(request.method)(target.url).pipe(
+      HttpClientRequest.make(request.method as HttpMethod.HttpMethod)(target.url).pipe(
         HttpClientRequest.setHeaders({
           ...pick(request.headers, FORWARDED_REQUEST_HEADERS),
           ...caller,

@@ -6,6 +6,8 @@ interface OwnableThread {
   readonly lineage: {
     readonly parentThreadId: string | null;
     readonly relationshipToParent: "fork" | "subagent" | null;
+    readonly sideChat?: boolean | undefined;
+    readonly workflowStep?: boolean | undefined;
   };
   readonly delegatedFrom?:
     | { readonly environmentId: string; readonly threadId: string }
@@ -25,7 +27,7 @@ export interface OwnedThreadRow<T> {
 }
 
 /** True for a subagent or a delegated task; forks are not owned. */
-function isOwnedThread(thread: OwnableThread): boolean {
+export function isOwnedThread(thread: OwnableThread): boolean {
   if (thread.lineage.relationshipToParent === "subagent") {
     return thread.lineage.parentThreadId !== null;
   }
@@ -62,14 +64,22 @@ export function isLiveThread(thread: OwnableThread): boolean {
 }
 
 /**
- * Splits a project's sorted threads into the ones at the top of the list and
- * each owner's children, in the same order. A child whose owner is not in the
- * list (archived, or in another project) is shown at the top.
+ * Top-level threads and each owner's children, in the given order. A child whose owner is not in
+ * the list is top level. Side chats, workflow steps and what they started are not listed.
  */
 export function groupOwnedThreads<T extends OwnableThread>(
   threads: readonly T[],
 ): { topLevel: T[]; childrenByOwner: ReadonlyMap<string, T[]> } {
   const byId = new Map(threads.map((thread) => [thread.id, thread] as const));
+  const listed = threads.filter((thread) => {
+    const seen = new Set<string>();
+    for (let next: T | undefined = thread; next !== undefined && !seen.has(next.id);) {
+      if (next.lineage.sideChat === true || next.lineage.workflowStep === true) return false;
+      seen.add(next.id);
+      next = ownerIn(next, byId)?.thread;
+    }
+    return true;
+  });
   // An owner chain that never reaches the top would hide every thread on it.
   const reachesTop = (thread: T): boolean => {
     const seen = new Set([thread.id]);
@@ -83,7 +93,7 @@ export function groupOwnedThreads<T extends OwnableThread>(
   };
   const topLevel: T[] = [];
   const childrenByOwner = new Map<string, T[]>();
-  for (const thread of threads) {
+  for (const thread of listed) {
     const owner = ownerIn(thread, byId);
     if (owner === null || owner.thread === undefined || !reachesTop(thread)) {
       topLevel.push(thread);

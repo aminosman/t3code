@@ -1,8 +1,8 @@
 // Request bodies here are OAuth wire shapes (JSON-RPC probe, RFC 7591
 // registration) built once and sent, not data this server decodes.
-// @effect-diagnostics preferSchemaOverJson:off
 import * as Clock from "effect/Clock";
-import * as Crypto from "effect/Crypto";
+import * as Digest from "effect/crypto/Digest";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -256,12 +256,13 @@ const base64Url = (bytes: Uint8Array): string => Buffer.from(bytes).toString("ba
 
 /** A PKCE verifier/challenge pair and a state nonce. */
 export const makePkce = Effect.fn("McpConnectionOAuth.makePkce")(function* () {
-  const crypto = yield* Crypto.Crypto;
-  const verifier = base64Url(yield* crypto.randomBytes(32).pipe(Effect.orDie));
+  const random = yield* SecureRandom.SecureRandom;
+  const digest = yield* Digest.Digest;
+  const verifier = base64Url(yield* random.randomBytes(32));
   const challenge = base64Url(
-    yield* crypto.digest("SHA-256", new TextEncoder().encode(verifier)).pipe(Effect.orDie),
+    yield* digest.digest(Digest.sha256, new TextEncoder().encode(verifier)),
   );
-  const state = base64Url(yield* crypto.randomBytes(24).pipe(Effect.orDie));
+  const state = base64Url(yield* random.randomBytes(24));
   return { verifier, challenge, state };
 });
 

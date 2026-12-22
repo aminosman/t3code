@@ -16,7 +16,7 @@ import {
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -71,7 +71,7 @@ const pushBody = (text: string) => {
 };
 
 export const make = Effect.gen(function* () {
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
   const registry = yield* PushDeviceRegistry.PushDeviceRegistry;
@@ -87,7 +87,7 @@ export const make = Effect.gen(function* () {
   const seenClientIds = new Map<string, string>();
   const openPrompts = new Set<string>();
 
-  const uuid = crypto.randomUUIDv4().pipe(Effect.orDie);
+  const uuid = random.uuidV4();
   const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
   const broadcast = (event: TuiInboxEvent) =>

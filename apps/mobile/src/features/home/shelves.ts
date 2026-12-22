@@ -2,7 +2,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
-import { threadHasUnseenCompletion } from "../threads/threadListV2";
+import { threadHasUnseenCompletion } from "@t3tools/client-runtime/state/thread-list";
 
 export type ShelfCardState =
   | "needs-approval"

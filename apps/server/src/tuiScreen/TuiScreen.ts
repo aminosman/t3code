@@ -15,7 +15,7 @@ import {
 import * as Clock from "effect/Clock";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -69,7 +69,7 @@ interface Host {
 const FRAME_BACKLOG = 2;
 
 export const make = Effect.gen(function* () {
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
   const scope = yield* Effect.scope;
 
   // JavaScript runs one fiber at a time and none of these blocks yields, so
@@ -80,7 +80,7 @@ export const make = Effect.gen(function* () {
   const subscribers = new Set<Queue.Queue<TuiScreenEvent, Cause.Done>>();
   const pending = new Map<string, Pending>();
 
-  const uuid = crypto.randomUUIDv4().pipe(Effect.orDie);
+  const uuid = random.uuidV4();
 
   const broadcast = (event: TuiScreenEvent) =>
     Effect.forEach(subscribers, (queue) => Queue.offer(queue, event), { discard: true });

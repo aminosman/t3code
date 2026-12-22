@@ -1,6 +1,6 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { Menu } from "../../components/ui/Menu";
-import { updateMobilePreferencesAtom } from "../../state/preferences";
+import { saveMobilePreferences } from "../../state/preferences";
 import { useThreadListV2Enabled } from "../threads/use-thread-list-v2-enabled";
 import {
   useThreadSortOrder,
@@ -100,7 +100,7 @@ export function ChatsPaneHeader(props: {
   readonly onOpenSettings: () => void;
 }) {
   const flat = useThreadListV2Enabled();
-  const save = useAtomSet(updateMobilePreferencesAtom);
+  const save = useAtomCommand(saveMobilePreferences);
   const [sortOrder, setSortOrder] = useThreadSortOrder();
   return (
     <GrHeader

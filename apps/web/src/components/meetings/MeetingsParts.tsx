@@ -1,6 +1,6 @@
 import type { HistoryMeetingSummary } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { SparklesIcon } from "lucide-react";
+import { BotIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { meetingStart, peopleLine } from "./meetingNotes";
@@ -134,7 +134,7 @@ export function AskBar({
           send(text);
         }}
       >
-        <SparklesIcon className="size-4 shrink-0 text-(--mt-accent)" />
+        <BotIcon className="size-4 shrink-0 text-(--mt-accent)" />
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}

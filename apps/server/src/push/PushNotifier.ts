@@ -237,7 +237,7 @@ const make = Effect.gen(function* () {
   const start = forkParked(
     Stream.runForEach(threads.streamDomainEvents, (event) => {
       const threadId = event.threadId;
-      if (!shouldPublishAgentAwarenessEvent(event)) {
+      if (!shouldPublishAgentAwarenessEvent(event, false)) {
         return Effect.void;
       }
       return notifyThread(threadId).pipe(

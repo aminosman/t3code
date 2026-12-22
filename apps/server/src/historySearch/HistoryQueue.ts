@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- these connections belong to the indexer process.
 import type * as NodeSqlite from "node:sqlite";
 
 const sources = [

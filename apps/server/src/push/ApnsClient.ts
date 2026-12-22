@@ -1,7 +1,7 @@
 // APNs requires HTTP/2, unavailable in Node fetch.
 // Reuse ES256 provider tokens: Apple rejects refreshes more often than 20 minutes.
 // Effect Crypto has no asymmetric signing API; APNs requires ES256 with P1363 signatures.
-// @effect-diagnostics-next-line nodeBuiltinImport:off
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- a Node boundary with no Effect service for it
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp2 from "node:http2";
 
@@ -179,7 +179,6 @@ const make = Effect.sync(() => {
       const token = yield* providerToken(credentials);
       // The APNs payload shape is dictated by Apple's wire format, not by a
       // schema we own, so it is serialized directly.
-      // @effect-diagnostics-next-line preferSchemaOverJson:off
       const payload = JSON.stringify({
         aps: {
           alert: {

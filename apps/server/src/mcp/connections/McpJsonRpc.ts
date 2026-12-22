@@ -1,6 +1,5 @@
 // JSON-RPC payloads from third-party MCP servers are relayed opaquely; decoding
 // them against a schema here would reject traffic the proxy must pass through.
-// @effect-diagnostics preferSchemaOverJson:off
 import * as Effect from "effect/Effect";
 import { HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { McpConnectionError } from "@t3tools/contracts";

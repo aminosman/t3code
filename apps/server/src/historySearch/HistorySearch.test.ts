@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the meetings fixture is a real
+// oxlint-disable effecttsgo/node-builtin-import -- the meetings fixture is a real
 // folder on disk, written once before any layer is built.
 import * as NodeFS from "node:fs";
 import * as NodeSqlite from "node:sqlite";

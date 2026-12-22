@@ -1,5 +1,5 @@
 import { CommandId, MessageId, OrchestratorMcpFailure, ThreadId } from "@t3tools/contracts";
-import * as Crypto from "effect/Crypto";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
 import * as TuiInbox from "../../../tuiInbox/TuiInbox.ts";
@@ -25,7 +25,7 @@ export const layer = McpToolAccess.toLayer(ScreenToolkit, {
       if (caller === undefined) return yield* Effect.die("Missing calling thread");
       const screen = yield* TuiScreen.TuiScreen;
       const inbox = yield* TuiInbox.TuiInbox;
-      const crypto = yield* Crypto.Crypto;
+      const random = yield* SecureRandom.SecureRandom;
       if (!(yield* screen.hostConnected)) {
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
@@ -47,7 +47,7 @@ export const layer = McpToolAccess.toLayer(ScreenToolkit, {
         },
         (resolution) =>
           Effect.gen(function* () {
-            const id = yield* crypto.randomUUIDv4().pipe(Effect.orDie);
+            const id = yield* random.uuidV4();
             yield* threads.sendToThread({
               projectId: caller.projectId,
               commandId: CommandId.make(`tui-screen:${id}`),

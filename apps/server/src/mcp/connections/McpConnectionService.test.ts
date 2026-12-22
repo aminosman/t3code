@@ -1,8 +1,7 @@
 // Fake OAuth and MCP servers answer with hand-built JSON bodies.
-// @effect-diagnostics preferSchemaOverJson:off
-// @effect-diagnostics nodeBuiltinImport:off - The tests hold a real loopback port.
 import * as NodeNet from "node:net";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { McpConnectionId, ProjectId, type McpConnection } from "@t3tools/contracts";
@@ -15,6 +14,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as McpConnectionService from "./McpConnectionService.ts";
 import * as McpStdioHost from "./McpStdioHost.ts";
@@ -68,7 +68,8 @@ const testLayer = (http: Layer.Layer<HttpClient.HttpClient>) =>
       Layer.fresh(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-connections-" })),
     ),
     Layer.provideMerge(http),
-    Layer.provideMerge(NodeServices.layer),
+    Layer.provide(ManagedPolicy.layerTest()),
+    Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
   );
 
 const oneleet = McpConnectionId.make("oneleet");
@@ -370,7 +371,7 @@ describe("McpConnectionService", () => {
 
       // The service's HttpClient is the fake one; the browser's leg needs a real socket.
       const response = yield* Effect.promise(() =>
-        // @effect-diagnostics-next-line globalFetchInEffect:off
+        // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- a direct call to the vendor
         fetch(`http://127.0.0.1:${port}/callback?code=code-1&state=${state}`),
       );
       expect(response.status).toBe(200);

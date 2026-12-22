@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- lifecycle of the dedicated history process.
+// oxlint-disable effecttsgo/node-builtin-import -- lifecycle of the dedicated history process.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeURL from "node:url";
 import * as HostProcess from "@t3tools/shared/HostProcess";

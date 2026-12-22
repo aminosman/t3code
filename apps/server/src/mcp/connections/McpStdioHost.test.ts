@@ -1,5 +1,5 @@
 // The fake MCP server and the assertions trade opaque JSON-RPC envelopes.
-// @effect-diagnostics preferSchemaOverJson:off
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -55,7 +55,9 @@ const spec: McpStdioHost.McpStdioServerSpec = {
   env: { PATH: process.env.PATH ?? "" },
 };
 
-const TestLayer = McpStdioHost.layer.pipe(Layer.provideMerge(NodeServices.layer));
+const TestLayer = McpStdioHost.layer.pipe(
+  Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+);
 
 const post = (
   host: McpStdioHost.McpStdioHostShape,

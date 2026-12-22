@@ -146,7 +146,7 @@ export function HomeDock(props: {
 
         <View className="flex-row items-center gap-2">
           <View className="h-7 flex-row items-center gap-1 rounded-full border border-gr-hairline px-2.5">
-            <SymbolView name="sparkles" size={11} tintColorClassName="accent-gr-ink-2" />
+            <SymbolView name="robot" size={11} tintColorClassName="accent-gr-ink-2" />
             <Text className="text-[12px] text-gr-ink-2">Auto</Text>
           </View>
           {notice?.tone === "ok" ? (

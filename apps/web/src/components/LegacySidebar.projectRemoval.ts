@@ -9,7 +9,7 @@ import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
  * threads this client never loaded, so the count and the confirm name those too.
  */
 export function planLegacyProjectRemoval<
-  Thread extends Pick<EnvironmentThreadShell, "environmentId" | "projectId">,
+  Thread extends Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "id" | "lineage">,
 >(input: {
   readonly member: Pick<EnvironmentProject, "id" | "environmentId" | "title" | "workspaceRoot"> & {
     readonly environmentLabel?: string | null;

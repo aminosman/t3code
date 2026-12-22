@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the suite runs a fake Tui, a real shell script, as the updater would.
+// oxlint-disable effecttsgo/node-builtin-import -- the suite runs a fake Tui, a real shell script, as the updater would.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -84,7 +84,7 @@ describe("TuiUpdater", () => {
             seen.push([name, info]);
           });
         }
-        yield* updater.checkForUpdates;
+        yield* updater.checkForUpdates(false);
         yield* updater.downloadUpdate;
         assert.deepStrictEqual(seen, [
           ["update-available", { version: "0.0.60" }],
@@ -100,7 +100,7 @@ describe("TuiUpdater", () => {
       const updater = TuiUpdater.make(
         fakeTui({ check: '{"newer":false,"error":"could not reach the update feed"}' }),
       );
-      const error = yield* Effect.flip(updater.checkForUpdates);
+      const error = yield* Effect.flip(updater.checkForUpdates(false));
       assert.strictEqual(error._tag, "ElectronUpdaterCheckForUpdatesError");
       assert.match(String((error.cause as Error).message), /reach the update feed/);
     }),

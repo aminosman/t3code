@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Tui is a native app binary run once per step; its answer is one stdout line.
+// oxlint-disable effecttsgo/node-builtin-import -- Tui is a native app binary run once per step; its answer is one stdout line.
 // Roost ships through Tui's feed, so Settings → Updates asks Tui, never T3's feed (Amin, Oct 30 2026).
 // Each step runs `Tui.app/Contents/MacOS/tui --roost-update <step>` (HeadlessUpdate.swift in tui).
 // Only a Tui with TuiHeadlessUpdate is run: an older one started with arguments is a second Tui.
@@ -119,18 +119,21 @@ export function make(executable: string): ElectronUpdater.ElectronUpdater["Servi
     setDisableDifferentialDownload: Effect.fn("TuiUpdater.setDisableDifferentialDownload")(
       () => Effect.void,
     ),
-    checkForUpdates: Effect.tryPromise({
-      try: async () => {
-        events.emit("checking-for-update");
-        const report = await runStep(executable, "check", CHECK_TIMEOUT_MS);
-        if (report.newer && report.offered) {
-          events.emit("update-available", { version: report.offered });
-        } else {
-          events.emit("update-not-available", { version: report.installed });
-        }
-      },
-      catch: (cause) => new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({ channel, cause }),
-    }),
+    checkForUpdates: Effect.fn("TuiUpdater.checkForUpdates")(() =>
+      Effect.tryPromise({
+        try: async () => {
+          events.emit("checking-for-update");
+          const report = await runStep(executable, "check", CHECK_TIMEOUT_MS);
+          if (report.newer && report.offered) {
+            events.emit("update-available", { version: report.offered });
+          } else {
+            events.emit("update-not-available", { version: report.installed });
+          }
+        },
+        catch: (cause) =>
+          new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({ channel, cause }),
+      }),
+    ),
     downloadUpdate: Effect.tryPromise({
       try: async () => {
         const report = await runStep(executable, "stage", STAGE_TIMEOUT_MS);
@@ -142,6 +145,8 @@ export function make(executable: string): ElectronUpdater.ElectronUpdater["Servi
       },
       catch: (cause) => new ElectronUpdater.ElectronUpdaterDownloadUpdateError({ channel, cause }),
     }),
+    // Tui has already staged the new build; Squirrel has nothing to prepare.
+    prepareInstall: Effect.void,
     // Tui swaps the bundle only once this Roost has exited, then opens the new one in front.
     quitAndInstall: Effect.fn("TuiUpdater.quitAndInstall")(({ isSilent, isForceRunAfter }) =>
       Effect.try({

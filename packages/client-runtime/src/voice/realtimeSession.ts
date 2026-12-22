@@ -326,7 +326,7 @@ export class RealtimeVoiceSession {
     // This driver is intentionally Effect-free: it is consumed directly by
     // React components on web and React Native, and the SDP exchange is one
     // plain POST to OpenAI with no environment auth involved.
-    // @effect-diagnostics-next-line globalFetch:off
+    // oxlint-disable-next-line effecttsgo/global-fetch -- this class runs outside Effect
     const response = await fetch(
       `${OPENAI_REALTIME_CALLS_URL}?model=${encodeURIComponent(this.options.model)}`,
       {
@@ -378,7 +378,7 @@ export class RealtimeVoiceSession {
     if (this.closed || this.hangUpPending) return;
     this.diagnostic("session.hang_up_requested");
     this.hangUpPending = true;
-    // @effect-diagnostics-next-line globalTimers:off
+    // oxlint-disable-next-line effecttsgo/global-timers -- this class runs outside Effect
     this.hangUpTimer = setTimeout(() => this.finalizeHangUp(), HANG_UP_TIMEOUT_MS);
   }
 
@@ -588,7 +588,7 @@ export class RealtimeVoiceSession {
   private startStatsSampling(): void {
     if (!this.options.onDiagnosticEvent || !this.peer.getStats || this.statsTimer !== null) return;
     void this.sampleConnectionStats();
-    // @effect-diagnostics-next-line globalTimers:off
+    // oxlint-disable-next-line effecttsgo/global-timers -- this class runs outside Effect
     this.statsTimer = setInterval(() => {
       void this.sampleConnectionStats();
     }, STATS_SAMPLE_INTERVAL_MS);
