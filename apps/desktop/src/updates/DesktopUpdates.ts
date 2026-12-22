@@ -385,11 +385,11 @@ function getAutoUpdateDisabledReason(args: {
   hasUpdateFeedConfig: boolean;
   managedByTui?: boolean;
 }): string | null {
-  if (args.managedByTui) {
-    return "Roost updates come through Tui. Install Tui, or update it, to check from here.";
-  }
   if (args.policy.mode === "off") {
     return args.policy.message ?? "Updates are turned off on this machine.";
+  }
+  if (args.managedByTui) {
+    return "Roost updates come through Tui. Install Tui, or update it, to check from here.";
   }
   if (!args.hasUpdateFeedConfig) {
     return "Automatic updates are not available because no update feed is configured.";
@@ -545,7 +545,8 @@ export const make = Effect.gen(function* () {
         disabledByEnv: config.disableAutoUpdate,
         // Roost ships through Tui's feed. With Tui answering (TuiUpdater.ts) the updater runs;
         // without it T3's feed is not Roost's to read, so the section stays off.
-        managedByTui: !mockUpdates && electronUpdater.managedByTui !== true,
+        managedByTui:
+          !mockUpdates && policy.feedUrl === undefined && electronUpdater.managedByTui !== true,
         hasUpdateFeedConfig:
           Option.isSome(appUpdateYmlConfig) ||
           mockUpdates ||

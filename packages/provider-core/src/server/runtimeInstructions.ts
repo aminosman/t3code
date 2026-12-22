@@ -56,7 +56,10 @@ export const ROOST_RUNTIME_SECTIONS: ReadonlyArray<string> = [
 
 /** Omit model and effort when the harness can change them without resending this text. */
 export function buildRuntimeInstructions(runtime: RuntimeInstructionsInput): string {
-  return runtimeInstructionParts(runtime).join("\n\n");
+  // Only Codex's per-entry cap needs fresh_threads in two; the joined text has it whole.
+  return runtimeInstructionParts(runtime)
+    .join("\n\n")
+    .replace("\n</fresh_threads>\n\n<fresh_threads>\n", "\n");
 }
 
 /** The same instructions as separate context entries, for Codex's per-entry cap. */

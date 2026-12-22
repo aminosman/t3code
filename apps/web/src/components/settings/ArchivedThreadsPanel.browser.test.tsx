@@ -88,7 +88,7 @@ it("expands owned archived threads independently across environments", async () 
   const toggles = screen.getByRole("button", { name: "Show 1 owned threads for Parent" });
   await toggles.nth(0).click();
   await expect.element(screen.getByRole("heading", { name: "Child" })).toBeVisible();
-  await screen.getByRole("button", { name: "Unarchive" }).nth(1).click();
+  await screen.getByRole("button", { name: "Unarchive Child" }).click();
   expect(state.unarchiveThread).toHaveBeenCalledWith({
     environmentId: EnvironmentId.make("first-environment"),
     threadId: ThreadId.make("child"),
