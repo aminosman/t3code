@@ -346,17 +346,24 @@ export const either = <P, A, E, R, A2, E2, R2>(
 
 /**
  * `declaration`, whose result from a linked environment then goes through
- * `forwarded` here, for what this environment records about the call.
+ * `forwarded` here, for what this environment records about the call. `before`
+ * may refuse a forwarded call once the caller passed its own check.
  */
 export const afterForwarding = <P, A, E, R, E2, R2>(
   declaration: Declaration<(params: P) => Effect.Effect<A, E, R>>,
   forwarded: Forwarded<P, A, E2, R2>,
-) =>
-  declare(
+  before?: (params: P) => Effect.Effect<void, OrchestratorMcpFailure, R2>,
+) => {
+  const check = remoteCheckOf(declaration) as RemoteCheck<P> | undefined;
+  return declare(
     checkedHandler(declaration) as (params: P) => Effect.Effect<A, E | E2, R | R2>,
-    remoteCheckOf(declaration) as RemoteCheck<P> | undefined,
+    check === undefined || before === undefined
+      ? check
+      : // `before` needs only what `forwarded` does, which the declaration carries as R2.
+        (((params: P) => Effect.andThen(check(params), before(params))) as RemoteCheck<P>),
     forwarded,
   );
+};
 
 const fullAccessRequired =
   "Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.";

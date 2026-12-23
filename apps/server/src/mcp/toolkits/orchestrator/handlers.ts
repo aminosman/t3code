@@ -41,9 +41,8 @@ const handlers = {
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       const guard = yield* AgentStartGuard.AgentStartGuard;
       const callerScope = yield* McpInvocationContext.requireThreadScope(scope, "delegate_task");
-      yield* guard.admit(callerScope.thread.threadId);
-      return yield* service.delegateTask(scope, input, (id) =>
-        guard.record(callerScope.thread.threadId, [id]),
+      return yield* guard.run(callerScope.thread.threadId, 1, (onStarted) =>
+        service.delegateTask(scope, input, onStarted),
       );
     }),
   ),
@@ -190,9 +189,8 @@ const handlers = {
       const prompted = input.threads.filter((request) => request.prompt !== undefined).length;
       const guard = yield* AgentStartGuard.AgentStartGuard;
       const callerScope = yield* McpInvocationContext.requireThreadScope(scope, "create_threads");
-      yield* guard.admit(callerScope.thread.threadId, prompted);
-      return yield* service.createThreads(scope, input, (id) =>
-        guard.record(callerScope.thread.threadId, [id]),
+      return yield* guard.run(callerScope.thread.threadId, prompted, (onStarted) =>
+        service.createThreads(scope, input, onStarted),
       );
     }),
   ),

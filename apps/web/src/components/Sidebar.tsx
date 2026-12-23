@@ -1257,6 +1257,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
+  const openThreadKey = routeThreadRef === null ? null : scopedThreadKey(routeThreadRef);
   const routeRowThreadKey =
     routeThreadRef === null
       ? null
@@ -1347,6 +1348,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  // Roost: a child is drawn under its owner, and at the top when its owner is not listed here.
+  const ownedThreads = groupOwnedThreads(
+    listedThreads.filter(
+      (thread) =>
+        thread.archivedAt === null &&
+        (scopedProjectKeys === null ||
+          scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
+    ),
+  );
+  // An open child has its own row, so its owner's is not highlighted with it.
+  const openRowIsChild = [...ownedThreads.childrenByOwner.values()].some((children) =>
+    children.some((child) => threadShellKey(child) === openThreadKey),
+  );
+  const highlightedThreadKey = openRowIsChild ? openThreadKey : routeRowThreadKey;
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1504,9 +1519,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    // Roost: a child is drawn under its owner, and at the top when its owner is not listed.
-    threads: groupOwnedThreads(listedThreads.filter((thread) => thread.archivedAt === null))
-      .topLevel,
+    threads: ownedThreads.topLevel,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -3753,7 +3766,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
-    <SidebarOwnedThreadsProvider>
+    <SidebarOwnedThreadsProvider value={ownedThreads.childrenByOwner}>
       <SidebarFolderDrop>
         <SidebarChromeHeader isElectron={isElectron} />
         <SidebarContent
@@ -4089,7 +4102,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 : null
                             }
                             wokeAt={threadWokeAt(thread, { now: snoozeNow })}
-                            isActive={routeRowThreadKey === threadKey}
+                            isActive={highlightedThreadKey === threadKey}
                             revealRef={
                               routeRowThreadKey === threadKey ? revealActiveRow : undefined
                             }

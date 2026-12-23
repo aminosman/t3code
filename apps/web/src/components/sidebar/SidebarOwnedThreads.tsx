@@ -1,26 +1,18 @@
 import { useLocation } from "@tanstack/react-router";
-import { createContext, Fragment, useContext, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useState } from "react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { groupOwnedThreads, isLiveThread } from "@t3tools/client-runtime/state/ownedThreads";
+import { isLiveThread } from "@t3tools/client-runtime/state/ownedThreads";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
-import { useSidebarThreadShells } from "../meetings/sidebarWithoutMeetings";
 
 const OwnedThreads = createContext<ReadonlyMap<string, readonly EnvironmentThreadShell[]>>(
   new Map(),
 );
 
-export function SidebarOwnedThreadsProvider({ children }: { children: ReactNode }) {
-  const threads = useSidebarThreadShells();
-  // Across projects and environments: a delegated task may run in another one than its owner.
-  const owned = groupOwnedThreads(
-    threads.filter((thread) => thread.archivedAt === null),
-  ).childrenByOwner;
-
-  return <OwnedThreads value={owned}>{children}</OwnedThreads>;
-}
+/** Children by owner key, from the grouping the list itself was drawn from. */
+export const SidebarOwnedThreadsProvider = OwnedThreads.Provider;
 
 export function SidebarOwnedThreads({
   threadRef,

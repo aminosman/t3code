@@ -27,6 +27,15 @@ export class AgentStartGuard extends Context.Service<
      * its start is given back.
      */
     readonly record: (callerId: ThreadId, started: ReadonlyArray<string>) => Effect.Effect<void>;
+    /**
+     * Admits `count` starts, then runs `start`, which names each as it happens. Those a failed
+     * `start` never named are given back.
+     */
+    readonly run: <A, E, R>(
+      callerId: ThreadId,
+      count: number,
+      start: (onStarted: (id: string) => Effect.Effect<void>) => Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E | OrchestratorMcpFailure, R>;
   }
 >()("t3/mcp/AgentStartGuard") {}
 
@@ -62,6 +71,14 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const giveBack = (callerId: ThreadId, count: number) =>
+    count === 0
+      ? Effect.void
+      : Ref.update(
+          startsByCaller,
+          (map) => new Map([...map, [callerId, (map.get(callerId) ?? []).slice(0, -count)]]),
+        );
+
   const record = Effect.fn("AgentStartGuard.record")(function* (
     callerId: ThreadId,
     started: ReadonlyArray<string>,
@@ -76,14 +93,23 @@ const make = Effect.gen(function* () {
           : new Map([...known, ...fresh.map((id) => [id, depth] as const)]),
       ] as const;
     });
-    if (repeated === 0) return;
-    yield* Ref.update(
-      startsByCaller,
-      (map) => new Map([...map, [callerId, (map.get(callerId) ?? []).slice(0, -repeated)]]),
-    );
+    yield* giveBack(callerId, repeated);
   });
 
-  return AgentStartGuard.of({ admit, record });
+  const run = Effect.fn("AgentStartGuard.run")(function* <A, E, R>(
+    callerId: ThreadId,
+    count: number,
+    start: (onStarted: (id: string) => Effect.Effect<void>) => Effect.Effect<A, E, R>,
+  ) {
+    yield* admit(callerId, count);
+    let named = 0;
+    return yield* start((id) => {
+      named += 1;
+      return record(callerId, [id]);
+    }).pipe(Effect.onError(() => giveBack(callerId, Math.max(0, count - named))));
+  });
+
+  return AgentStartGuard.of({ admit, record, run });
 });
 
 export const layer: Layer.Layer<AgentStartGuard> = Layer.effect(AgentStartGuard, make);

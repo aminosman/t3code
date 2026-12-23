@@ -644,8 +644,7 @@ const launchesThread = McpToolAccess.startsThreads(
       const launchedFrom = McpInvocationContext.callerThread(scope);
       const starts = !replaying && (Boolean(input.message?.trim()) || attachments.length > 0);
       const guard = caller === undefined ? undefined : yield* AgentStartGuard.AgentStartGuard;
-      if (starts && caller !== undefined && guard !== undefined) yield* guard.admit(caller.id);
-      const result = yield* ThreadMessageIntake.launchThread({
+      const launch = ThreadMessageIntake.launchThread({
         commandId,
         threadId,
         projectId,
@@ -713,9 +712,12 @@ const launchesThread = McpToolAccess.startsThreads(
           return unavailable();
         }),
       );
+      const result = yield* starts && caller !== undefined && guard !== undefined
+        ? guard.run(caller.id, 1, (onStarted) =>
+            launch.pipe(Effect.tap((launched) => onStarted(launched.projection.thread.id))),
+          )
+        : launch;
       const thread = result.projection.thread;
-      if (starts && caller !== undefined && guard !== undefined)
-        yield* guard.record(caller.id, [thread.id]);
       const run = result.projection.runs.find((run) => run.userMessageId === messageId);
       // A retry leaves the thread's group to the user. One that raced the first call only
       // shows as resumed.
@@ -786,6 +788,14 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         );
         return launched;
       }).pipe(Effect.orElseSucceed(() => launched)),
+    // A thread started there counts against its caller here, which that machine cannot see.
+    (input) =>
+      Effect.gen(function* () {
+        const { caller } = yield* readCaller();
+        if (caller === undefined || !input.message?.trim()) return;
+        const guard = yield* AgentStartGuard.AgentStartGuard;
+        yield* guard.admit(caller.id);
+      }),
   ),
   t3_thread_import: McpToolAccess.startsThreads(
     (input) => input,

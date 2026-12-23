@@ -568,7 +568,12 @@ export const make = Effect.gen(function* () {
   const offerable = (version: string, state: DesktopUpdateState) =>
     Ref.get(releaseFloorRef).pipe(
       Effect.map((floor) => {
-        if (desktopUpdateChannelOf(version) !== state.channel) return false;
+        // Tui has one release line; a saved Nightly track must not hide it.
+        if (
+          electronUpdater.managedByTui !== true &&
+          desktopUpdateChannelOf(version) !== state.channel
+        )
+          return false;
         if (Option.isSome(floor) && compareSemverVersions(version, floor.value) < 0) return false;
         // Manual checks follow the saved track without a reinstall or a downgrade.
         if (manualInstall) return compareSemverVersions(version, environment.appVersion) > 0;

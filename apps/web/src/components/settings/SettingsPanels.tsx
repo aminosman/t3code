@@ -39,6 +39,7 @@ import {
   managedUpdatesDenial,
   managedUpdatesMessage,
 } from "@t3tools/client-runtime/contract-labels";
+import { OFFERS_UPSTREAM_RELEASES } from "../../roostUpdates";
 import { desktopDownloadPage, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { resolvePastedPath } from "@t3tools/shared/path";
@@ -355,7 +356,7 @@ function AboutVersionSection() {
           </Tooltip>
         }
       />
-      {hasDesktopBridge ? (
+      {hasDesktopBridge && OFFERS_UPSTREAM_RELEASES ? (
         <SettingsRow
           {...setting("update-track")}
           description={

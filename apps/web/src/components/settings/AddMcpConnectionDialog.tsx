@@ -65,13 +65,16 @@ interface EnvRow {
   readonly storedName?: string;
 }
 
-/** True while the server's stored secret stands: nothing typed over it, and the same name. */
+/** True while the server's stored secret stands: nothing typed over it, same name, still secret. */
 const keepsStoredValue = (row: EnvRow) =>
-  row.valueRedacted === true && row.value === "" && row.name.trim() === row.storedName;
+  row.valueRedacted === true &&
+  row.sensitive &&
+  row.value === "" &&
+  row.name.trim() === row.storedName;
 
-/** A renamed secret cannot be carried over, since only the server has its value. */
+/** A stored secret renamed or made plain text needs its value again: only the server has it. */
 const lostStoredValue = (row: EnvRow) =>
-  row.valueRedacted === true && row.value === "" && row.name.trim() !== row.storedName;
+  row.valueRedacted === true && row.value === "" && !keepsStoredValue(row);
 
 /**
  * Adds or edits one user MCP connection on one environment. Secrets (an API
@@ -145,8 +148,7 @@ export function AddMcpConnectionDialog({
     isValidId(effectiveId) &&
     (transport === "http"
       ? /^https?:\/\//u.test(trimmedUrl) && !redirectUriInvalid
-      : commandParts.length > 0 &&
-        !env.some((row) => row.name.trim().length > 0 && lostStoredValue(row)));
+      : commandParts.length > 0 && !env.some(lostStoredValue));
 
   const close = () => {
     setError(null);
@@ -418,7 +420,7 @@ export function AddMcpConnectionDialog({
                         autoComplete="off"
                         placeholder={
                           lostStoredValue(row)
-                            ? "Renamed - enter the value again"
+                            ? "Changed - enter the value again"
                             : keepsStoredValue(row) || typeof row.value !== "string"
                               ? "Stored secret - enter a new value to replace"
                               : ""
@@ -433,7 +435,6 @@ export function AddMcpConnectionDialog({
                           onChange={(event) =>
                             updateEnv(index, {
                               sensitive: event.target.checked,
-                              ...(event.target.checked ? {} : { valueRedacted: false }),
                             })
                           }
                         />

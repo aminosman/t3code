@@ -1390,7 +1390,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       member,
     ]),
   );
-  const { projectStatus, visibleProjectThreads, orderedProjectThreadKeys } = (() => {
+  const { projectStatus, visibleProjectThreads } = (() => {
     const lastVisitedAtByThreadKey = new Map(
       projectThreads.map((thread, index) => [
         scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
@@ -1416,9 +1416,6 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       visibleProjectThreads.map((thread) => resolveProjectThreadStatus(thread)),
     );
     return {
-      orderedProjectThreadKeys: visibleProjectThreads.map((thread) =>
-        scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-      ),
       projectStatus,
       visibleProjectThreads,
     };
@@ -1506,6 +1503,11 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       shouldShowThreadPanel: projectExpanded || pinnedCollapsedThread !== null,
     };
   })();
+
+  // The rows as drawn, so Shift-click never selects a thread that is not on screen.
+  const orderedProjectThreadKeys = renderedThreads.map(({ thread }) =>
+    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+  );
 
   const handleProjectButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (suppressProjectClickForContextMenuRef.current) {

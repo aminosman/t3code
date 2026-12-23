@@ -1,4 +1,5 @@
 import { flattenOwnedThreads, groupOwnedThreads, ownedThreadKey } from "./ownedThreads.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { buildThreadListItems, type ThreadListItem, type ThreadListLayout } from "./threadList.ts";
 
@@ -69,7 +70,7 @@ export function buildNestedThreadListItems(
         ownedChildCount: row.childCount,
         ownedExpanded: row.expanded,
         isLast: item.isLast && last,
-        ...(row.depth === 0 ? {} : { pinned: false, wokeAt: null }),
+        ...(row.depth === 0 ? {} : { ...ownState(row.thread, input), pinned: false, wokeAt: null }),
         ...(item.groupEnd === undefined ? {} : { groupEnd: last }),
       });
     });
@@ -101,6 +102,18 @@ export function buildNestedThreadListItems(
           })),
         }),
   };
+}
+
+/** A child sits in its owner's section, but its actions follow its own state. */
+function ownState(
+  thread: EnvironmentThreadShell,
+  input: LayoutInput,
+): Pick<ThreadListItem, "variant" | "snoozed"> {
+  const snoozed = effectiveSnoozed(thread, { now: input.now });
+  const settled =
+    thread.settledOverride === "settled" &&
+    input.queuedThreadKeys?.has(ownedThreadKey(thread)) !== true;
+  return { variant: snoozed || settled ? "slim" : "card", snoozed };
 }
 
 /** The top-level row an owned thread is drawn under; the thread's own key otherwise. */

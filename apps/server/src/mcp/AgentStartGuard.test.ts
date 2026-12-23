@@ -57,3 +57,15 @@ it.effect("admits a batch only when all of it fits, and counts a retried start o
     expect(yield* refusal(guard.admit(user))).toContain(`started ${cap} agents`);
   }).pipe(Effect.provide(AgentStartGuard.layer)),
 );
+
+it.effect("gives back the starts a failed batch never made", () =>
+  Effect.gen(function* () {
+    const guard = yield* AgentStartGuard.AgentStartGuard;
+    const cap = AgentStartGuard.STARTS_PER_HOUR;
+    const failed = yield* guard
+      .run(user, 10, (onStarted) => Effect.andThen(onStarted(fresh()), Effect.fail("stopped")))
+      .pipe(Effect.flip);
+    expect(failed).toBe("stopped");
+    expect(yield* refusal(guard.admit(user, cap))).toContain("started 1 agents");
+  }).pipe(Effect.provide(AgentStartGuard.layer)),
+);
