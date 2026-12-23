@@ -94,6 +94,22 @@ describe("buildNestedThreadListItems — Roost sorting and nesting", () => {
     expect(opened.items.map((item) => item.thread.id)).toEqual(["owner", "child"]);
   });
 
+  it("gives a child its own actions, not those of a settled or snoozed owner", () => {
+    const layout = buildNestedThreadListItems({
+      threads: [
+        thread("owner", { settledOverride: "settled", settledAt: NOW }),
+        thread("open-child", ownedBy("owner")),
+        thread("settled-child", { ...ownedBy("owner"), settledOverride: "settled" }),
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      ownedExpandedByThreadId: { owner: true },
+    });
+    const variants = Object.fromEntries(layout.items.map((item) => [item.thread.id, item.variant]));
+    expect(variants).toEqual({ owner: "slim", "open-child": "card", "settled-child": "slim" });
+  });
+
   it("keeps shelves and headings on their rows when children are drawn in between", () => {
     const layout = buildNestedThreadListItems({
       threads: [
