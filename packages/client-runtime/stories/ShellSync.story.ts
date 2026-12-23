@@ -253,7 +253,9 @@ describe("Spec: Environment Shell Synchronization", () => {
         }),
         Shell.acceptSub(box, { match: { afterSequence: 1, ...FAMILY_FLAGS } }),
         Shell.expectSnapshot(box, { generationPositive: true, removedAt: [], await: true }),
-        Shell.expectHttpQueries(box, [{ ...FAMILY_FLAGS, resumeFrom: undefined }]),
+        Shell.expectHttpQueries(box, [
+          { omitIdleSubagents: false, ...FAMILY_FLAGS, resumeFrom: undefined },
+        ]),
         Shell.remember(box, "initial"),
 
         // Enrichment does not bump generation; live removal records removedAt.
@@ -364,7 +366,9 @@ describe("Spec: Environment Shell Synchronization", () => {
         generationPositive: true,
         await: true,
       }),
-      Shell.expectHttpQueries(relay, [{ ...FAMILY_FLAGS, resumeFrom: undefined }]),
+      Shell.expectHttpQueries(relay, [
+        { omitIdleSubagents: false, ...FAMILY_FLAGS, resumeFrom: undefined },
+      ]),
       Shell.acceptSub(relay, {
         match: {
           afterSequence: HTTP_SEQUENCE,
@@ -404,7 +408,9 @@ describe("Spec: Environment Shell Synchronization", () => {
         match: { afterSequence: HTTP_SEQUENCE, knownProjectIdentities: "identities-1" },
         without: ["httpSnapshotFallback"],
       }),
-      Shell.expectHttpQueries(relay, [{ ...FAMILY_FLAGS, resumeFrom: undefined }]),
+      Shell.expectHttpQueries(relay, [
+        { omitIdleSubagents: false, ...FAMILY_FLAGS, resumeFrom: undefined },
+      ]),
       Shell.push(relay, Shell.synced()),
       Shell.expectLive(relay, { sequence: HTTP_SEQUENCE }),
     );
@@ -440,7 +446,7 @@ describe("Spec: Environment Shell Synchronization", () => {
         Shell.expectLive(relay, { sequence: HTTP_SEQUENCE + 1 }),
         Story.advance("500 millis"),
         Shell.expectHttpQueries(relay, [
-          { ...FAMILY_FLAGS, resumeFrom: undefined },
+          { omitIdleSubagents: false, ...FAMILY_FLAGS, resumeFrom: undefined },
           { omitIdleSubagents: false, omitOlderSettled: false, resumeFrom: undefined },
         ]),
         Shell.expectDiskCache(relay, {

@@ -68,7 +68,8 @@ const CURRENT_ORIGIN = {
 } as const;
 
 const RECENT_ORIGIN: Persistence.ShellCacheOrigin = { ...CURRENT_ORIGIN, snapshotAt: NOW - HOUR };
-const FAMILY_FLAGS = { omitIdleSubagents: true, omitOlderSettled: true } as const;
+// Roost keeps finished children in the shell, so only older settled threads are left out.
+const FAMILY_FLAGS = { omitOlderSettled: true } as const;
 const FAMILY_ORIGIN: Persistence.ShellCacheOrigin = { ...RECENT_ORIGIN, ...FAMILY_FLAGS };
 const FAMILY_CAPABILITIES = {
   repositoryIdentity: true,

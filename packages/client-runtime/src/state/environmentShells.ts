@@ -196,13 +196,14 @@ function shellIdentity(
   environment: Pick<ExecutionEnvironmentDescriptor, "serverVersion" | "databaseMigration">,
   flags: { readonly shellThreadFamilies?: boolean; readonly shellOlderSettled?: boolean },
 ): ShellOriginIdentity {
-  const omitIdleSubagents = flags.shellThreadFamilies === true;
   return {
     serverVersion: environment.serverVersion,
     // Migrations rewrite projections without events, so a migrated server reloads.
     databaseMigration: environment.databaseMigration ?? null,
-    omitIdleSubagents,
-    omitOlderSettled: flags.shellOlderSettled === true && omitIdleSubagents,
+    // Roost draws finished children under their owner, so they come with the shell. The server
+    // keeps every older settled thread that has a child it sends.
+    omitIdleSubagents: false,
+    omitOlderSettled: flags.shellOlderSettled === true && flags.shellThreadFamilies === true,
   };
 }
 
