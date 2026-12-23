@@ -14,13 +14,19 @@ const HOUR_MS = 3_600_000;
 export class AgentStartGuard extends Context.Service<
   AgentStartGuard,
   {
-    /** Refuses when `count` more starts would pass either limit for this caller. */
+    /**
+     * Counts `count` more starts for this caller, or refuses when they would pass either limit.
+     * They are counted before they run, so starts made at once cannot pass the limit together.
+     */
     readonly admit: (
       callerId: ThreadId,
       count?: number,
     ) => Effect.Effect<void, OrchestratorMcpFailure>;
-    /** Counts the threads the caller just set working; a thread already counted is not counted again. */
-    readonly record: (callerId: ThreadId, started: ReadonlyArray<ThreadId>) => Effect.Effect<void>;
+    /**
+     * Names what the admitted starts set working. A retry names one that is already known, and
+     * its start is given back.
+     */
+    readonly record: (callerId: ThreadId, started: ReadonlyArray<string>) => Effect.Effect<void>;
   }
 >()("t3/mcp/AgentStartGuard") {}
 
@@ -40,14 +46,17 @@ const make = Effect.gen(function* () {
       });
     }
     const now = yield* Clock.currentTimeMillis;
-    const recent = ((yield* Ref.get(startsByCaller)).get(callerId) ?? []).filter(
-      (at) => now - at < HOUR_MS,
-    );
-    if (recent.length + count > STARTS_PER_HOUR) {
+    const refusedAt = yield* Ref.modify(startsByCaller, (map) => {
+      const recent = (map.get(callerId) ?? []).filter((at) => now - at < HOUR_MS);
+      if (recent.length + count > STARTS_PER_HOUR) return [recent.length, map] as const;
+      const starts = [...recent, ...Array.from({ length: count }, () => now)];
+      return [null, new Map([...map, [callerId, starts]])] as const;
+    });
+    if (refusedAt !== null) {
       return yield* new OrchestratorMcpFailure({
         code: "capability_denied",
         message:
-          `This thread has started ${recent.length} agents in the last hour and may start ` +
+          `This thread has started ${refusedAt} agents in the last hour and may start ` +
           `${STARTS_PER_HOUR}; ask the user before starting more.`,
       });
     }
@@ -55,21 +64,23 @@ const make = Effect.gen(function* () {
 
   const record = Effect.fn("AgentStartGuard.record")(function* (
     callerId: ThreadId,
-    started: ReadonlyArray<ThreadId>,
+    started: ReadonlyArray<string>,
   ) {
-    const known = yield* Ref.get(depthByThread);
-    const fresh = started.filter((threadId) => !known.has(threadId));
-    if (fresh.length === 0) return;
-    const now = yield* Clock.currentTimeMillis;
-    const depth = (known.get(callerId) ?? 0) + 1;
-    yield* Ref.update(
-      depthByThread,
-      (map) => new Map([...map, ...fresh.map((threadId) => [threadId, depth] as const)]),
-    );
-    yield* Ref.update(startsByCaller, (map) => {
-      const recent = (map.get(callerId) ?? []).filter((at) => now - at < HOUR_MS);
-      return new Map([...map, [callerId, [...recent, ...fresh.map(() => now)]]]);
+    const repeated = yield* Ref.modify(depthByThread, (known) => {
+      const depth = (known.get(callerId) ?? 0) + 1;
+      const fresh = started.filter((id) => !known.has(id));
+      return [
+        started.length - fresh.length,
+        fresh.length === 0
+          ? known
+          : new Map([...known, ...fresh.map((id) => [id, depth] as const)]),
+      ] as const;
     });
+    if (repeated === 0) return;
+    yield* Ref.update(
+      startsByCaller,
+      (map) => new Map([...map, [callerId, (map.get(callerId) ?? []).slice(0, -repeated)]]),
+    );
   });
 
   return AgentStartGuard.of({ admit, record });

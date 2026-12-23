@@ -14,21 +14,10 @@ const OwnedThreads = createContext<ReadonlyMap<string, readonly EnvironmentThrea
 
 export function SidebarOwnedThreadsProvider({ children }: { children: ReactNode }) {
   const threads = useSidebarThreadShells();
-  const projects = new Map<string, EnvironmentThreadShell[]>();
-  for (const thread of threads) {
-    if (thread.archivedAt !== null) continue;
-    const key = `${thread.environmentId}:${thread.projectId}`;
-    const list = projects.get(key) ?? [];
-    list.push(thread);
-    projects.set(key, list);
-  }
-  const owned = new Map<string, readonly EnvironmentThreadShell[]>();
-  for (const list of projects.values()) {
-    const { childrenByOwner } = groupOwnedThreads(list);
-    for (const [ownerId, children] of childrenByOwner) {
-      owned.set(`${list[0]!.environmentId}:${ownerId}`, children);
-    }
-  }
+  // Across projects and environments: a delegated task may run in another one than its owner.
+  const owned = groupOwnedThreads(
+    threads.filter((thread) => thread.archivedAt === null),
+  ).childrenByOwner;
 
   return <OwnedThreads value={owned}>{children}</OwnedThreads>;
 }

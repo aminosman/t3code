@@ -61,7 +61,17 @@ interface EnvRow {
   readonly value: ProviderInstanceEnvironmentVariable["value"];
   readonly sensitive: boolean;
   readonly valueRedacted?: boolean;
+  /** The name the server keeps the hidden value under. */
+  readonly storedName?: string;
 }
+
+/** True while the server's stored secret stands: nothing typed over it, and the same name. */
+const keepsStoredValue = (row: EnvRow) =>
+  row.valueRedacted === true && row.value === "" && row.name.trim() === row.storedName;
+
+/** A renamed secret cannot be carried over, since only the server has its value. */
+const lostStoredValue = (row: EnvRow) =>
+  row.valueRedacted === true && row.value === "" && row.name.trim() !== row.storedName;
 
 /**
  * Adds or edits one user MCP connection on one environment. Secrets (an API
@@ -111,7 +121,11 @@ export function AddMcpConnectionDialog({
   );
   const [env, setEnv] = useState<ReadonlyArray<EnvRow>>(() =>
     initialTransport?.type === "stdio"
-      ? initialTransport.env.map((row, index) => ({ ...row, key: `${index}` }))
+      ? initialTransport.env.map((row, index) => ({
+          ...row,
+          key: `${index}`,
+          ...(row.valueRedacted ? { storedName: row.name } : {}),
+        }))
       : [],
   );
   const [advanced, setAdvanced] = useState(false);
@@ -131,7 +145,8 @@ export function AddMcpConnectionDialog({
     isValidId(effectiveId) &&
     (transport === "http"
       ? /^https?:\/\//u.test(trimmedUrl) && !redirectUriInvalid
-      : commandParts.length > 0);
+      : commandParts.length > 0 &&
+        !env.some((row) => row.name.trim().length > 0 && lostStoredValue(row)));
 
   const close = () => {
     setError(null);
@@ -169,7 +184,7 @@ export function AddMcpConnectionDialog({
                   name: row.name.trim(),
                   value: row.value,
                   sensitive: row.sensitive,
-                  ...(row.valueRedacted ? { valueRedacted: true } : {}),
+                  ...(keepsStoredValue(row) ? { valueRedacted: true } : {}),
                 })),
             },
           };
@@ -402,9 +417,11 @@ export function AddMcpConnectionDialog({
                         type={row.sensitive ? "password" : "text"}
                         autoComplete="off"
                         placeholder={
-                          row.valueRedacted || typeof row.value !== "string"
-                            ? "Stored secret - enter a new value to replace"
-                            : ""
+                          lostStoredValue(row)
+                            ? "Renamed - enter the value again"
+                            : keepsStoredValue(row) || typeof row.value !== "string"
+                              ? "Stored secret - enter a new value to replace"
+                              : ""
                         }
                         value={typeof row.value === "string" ? row.value : ""}
                         onChange={(event) => updateEnv(index, { value: event.target.value })}

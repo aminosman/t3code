@@ -26,6 +26,14 @@ export interface OwnedThreadRow<T> {
   readonly expanded: boolean;
 }
 
+/** Thread ids are only unique within an environment. The format matches `scopedThreadKey`. */
+export function ownedThreadKey(thread: {
+  readonly id: string;
+  readonly environmentId?: string | undefined;
+}): string {
+  return `${thread.environmentId ?? ""}:${thread.id}`;
+}
+
 /** True for a subagent or a delegated task; forks are not owned. */
 export function isOwnedThread(thread: OwnableThread): boolean {
   if (thread.lineage.relationshipToParent === "subagent") {
@@ -36,20 +44,24 @@ export function isOwnedThread(thread: OwnableThread): boolean {
 
 function ownerIn<T extends OwnableThread>(
   thread: T,
-  byId: ReadonlyMap<string, T>,
-): { readonly id: string; readonly thread: T | undefined } | null {
+  byKey: ReadonlyMap<string, T>,
+): { readonly key: string; readonly thread: T | undefined } | null {
   const { lineage, delegatedFrom } = thread;
   if (!isOwnedThread(thread)) return null;
   if (lineage.relationshipToParent === "subagent" && lineage.parentThreadId !== null) {
-    return { id: lineage.parentThreadId, thread: byId.get(lineage.parentThreadId) };
+    const key = ownedThreadKey({
+      id: lineage.parentThreadId,
+      environmentId: thread.environmentId,
+    });
+    return { key, thread: byKey.get(key) };
   }
   // A fork copies its source's `delegatedFrom`, so only an unrelated thread is a delegated task.
   if (lineage.relationshipToParent !== null || delegatedFrom == null) return null;
-  const owner = byId.get(delegatedFrom.threadId);
-  return {
+  const key = ownedThreadKey({
     id: delegatedFrom.threadId,
-    thread: owner?.environmentId === delegatedFrom.environmentId ? owner : undefined,
-  };
+    environmentId: delegatedFrom.environmentId,
+  });
+  return { key, thread: byKey.get(key) };
 }
 
 const LIVE_RUNTIME = new Set(["running", "waiting", "preparing", "starting", "queued"]);
@@ -65,43 +77,43 @@ export function isLiveThread(thread: OwnableThread): boolean {
 
 /**
  * Top-level threads and each owner's children, in the given order. A child whose owner is not in
- * the list is top level. Side chats, workflow steps and what they started are not listed.
+ * the list is top level. `childrenByOwner` is keyed by `ownedThreadKey`. Side chats, workflow steps and what they started are not listed.
  */
 export function groupOwnedThreads<T extends OwnableThread>(
   threads: readonly T[],
 ): { topLevel: T[]; childrenByOwner: ReadonlyMap<string, T[]> } {
-  const byId = new Map(threads.map((thread) => [thread.id, thread] as const));
+  const byKey = new Map(threads.map((thread) => [ownedThreadKey(thread), thread] as const));
   const listed = threads.filter((thread) => {
     const seen = new Set<string>();
-    for (let next: T | undefined = thread; next !== undefined && !seen.has(next.id);) {
+    for (let next: T | undefined = thread; next !== undefined && !seen.has(ownedThreadKey(next));) {
       if (next.lineage.sideChat === true || next.lineage.workflowStep === true) return false;
-      seen.add(next.id);
-      next = ownerIn(next, byId)?.thread;
+      seen.add(ownedThreadKey(next));
+      next = ownerIn(next, byKey)?.thread;
     }
     return true;
   });
   // An owner chain that never reaches the top would hide every thread on it.
   const reachesTop = (thread: T): boolean => {
-    const seen = new Set([thread.id]);
-    for (let owner = ownerIn(thread, byId); owner !== null;) {
+    const seen = new Set([ownedThreadKey(thread)]);
+    for (let owner = ownerIn(thread, byKey); owner !== null;) {
       if (owner.thread === undefined) return true;
-      if (seen.has(owner.id)) return false;
-      seen.add(owner.id);
-      owner = ownerIn(owner.thread, byId);
+      if (seen.has(owner.key)) return false;
+      seen.add(owner.key);
+      owner = ownerIn(owner.thread, byKey);
     }
     return true;
   };
   const topLevel: T[] = [];
   const childrenByOwner = new Map<string, T[]>();
   for (const thread of listed) {
-    const owner = ownerIn(thread, byId);
+    const owner = ownerIn(thread, byKey);
     if (owner === null || owner.thread === undefined || !reachesTop(thread)) {
       topLevel.push(thread);
       continue;
     }
-    const siblings = childrenByOwner.get(owner.id);
+    const siblings = childrenByOwner.get(owner.key);
     if (siblings) siblings.push(thread);
-    else childrenByOwner.set(owner.id, [thread]);
+    else childrenByOwner.set(owner.key, [thread]);
   }
   return { topLevel, childrenByOwner };
 }
@@ -119,40 +131,43 @@ export function flattenOwnedThreads<T extends OwnableThread>(input: {
 }): OwnedThreadRow<T>[] {
   const { childrenByOwner, expandedByThreadId, activeThreadId } = input;
   const holdsAttention = new Map<string, boolean>();
-  const descendantHoldsAttention = (threadId: string, seen: Set<string>): boolean => {
-    const known = holdsAttention.get(threadId);
+  const descendantHoldsAttention = (ownerKey: string, seen: Set<string>): boolean => {
+    const known = holdsAttention.get(ownerKey);
     if (known !== undefined) return known;
     let result = false;
-    for (const child of childrenByOwner.get(threadId) ?? []) {
-      if (seen.has(child.id)) continue;
-      seen.add(child.id);
+    for (const child of childrenByOwner.get(ownerKey) ?? []) {
+      const childKey = ownedThreadKey(child);
+      if (seen.has(childKey)) continue;
+      seen.add(childKey);
       if (
         child.id === activeThreadId ||
         isLiveThread(child) ||
-        descendantHoldsAttention(child.id, seen)
+        descendantHoldsAttention(childKey, seen)
       ) {
         result = true;
         break;
       }
     }
-    holdsAttention.set(threadId, result);
+    holdsAttention.set(ownerKey, result);
     return result;
   };
 
   const rows: OwnedThreadRow<T>[] = [];
   const visit = (thread: T, depth: number, seen: Set<string>) => {
-    const children = childrenByOwner.get(thread.id) ?? [];
+    const key = ownedThreadKey(thread);
+    const children = childrenByOwner.get(key) ?? [];
     const expanded =
       children.length > 0 &&
-      (expandedByThreadId[thread.id] ?? descendantHoldsAttention(thread.id, new Set([thread.id])));
+      (expandedByThreadId[thread.id] ?? descendantHoldsAttention(key, new Set([key])));
     rows.push({ thread, depth, childCount: children.length, expanded });
     if (!expanded) return;
     for (const child of children) {
-      if (seen.has(child.id)) continue;
-      seen.add(child.id);
+      const childKey = ownedThreadKey(child);
+      if (seen.has(childKey)) continue;
+      seen.add(childKey);
       visit(child, depth + 1, seen);
     }
   };
-  for (const root of input.roots) visit(root, 0, new Set([root.id]));
+  for (const root of input.roots) visit(root, 0, new Set([ownedThreadKey(root)]));
   return rows;
 }

@@ -46,10 +46,14 @@ it.effect("admits a batch only when all of it fits, and counts a retried start o
     yield* guard.admit(user, 0);
 
     const child = fresh();
+    yield* guard.admit(user);
     yield* guard.record(user, [child]);
     // delegate_task with the same clientRequestId returns the same child.
+    yield* guard.admit(user);
     yield* guard.record(user, [child]);
-    yield* guard.admit(user, cap - 1);
     expect(yield* refusal(guard.admit(user, cap))).toContain("started 1 agents");
+    // Starts still running are counted, so a burst cannot pass the limit together.
+    yield* guard.admit(user, cap - 1);
+    expect(yield* refusal(guard.admit(user))).toContain(`started ${cap} agents`);
   }).pipe(Effect.provide(AgentStartGuard.layer)),
 );

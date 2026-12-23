@@ -46,6 +46,25 @@ const rows = (
 };
 
 describe("owned threads in the legacy sidebar", () => {
+  it("keeps threads with the same id in different environments apart", () => {
+    const threads = [
+      thread("plan"),
+      thread("plan", { environmentId: "remote" }),
+      thread("task", { owner: "plan", environmentId: "remote" }),
+      thread("sent", {
+        environmentId: "remote",
+        delegatedFrom: { environmentId: "local", threadId: "plan" },
+      }),
+    ];
+    const { topLevel, childrenByOwner } = groupOwnedThreads(threads);
+    expect(topLevel.map((t) => `${t.environmentId}:${t.id}`)).toEqual([
+      "local:plan",
+      "remote:plan",
+    ]);
+    expect(childrenByOwner.get("local:plan")?.map((t) => t.id)).toEqual(["sent"]);
+    expect(childrenByOwner.get("remote:plan")?.map((t) => t.id)).toEqual(["task"]);
+  });
+
   it("draws an owned thread under its owner, closed, and leaves the rest flat", () => {
     const threads = [
       thread("review", { owner: "plan" }),

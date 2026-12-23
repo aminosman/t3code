@@ -79,6 +79,7 @@ import {
   type ThreadGroup,
   type ThreadId,
 } from "@t3tools/contracts";
+import { groupOwnedThreads } from "@t3tools/client-runtime/state/ownedThreads";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
@@ -763,6 +764,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = partitionThreadList({
     threads,
+    keepOwnedThreads: true,
     now: preciseNow,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -1502,7 +1504,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    // Roost: a child is drawn under its owner, and at the top when its owner is not listed.
+    threads: groupOwnedThreads(listedThreads.filter((thread) => thread.archivedAt === null))
+      .topLevel,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,

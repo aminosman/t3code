@@ -417,6 +417,7 @@ const ROOST_STYLE = {
     "packages/client-runtime/src/state/ownedThreads.test.ts",
     "packages/client-runtime/src/state/ownedThreads.ts",
     "packages/client-runtime/src/state/pushHttp.ts",
+    "packages/client-runtime/src/state/pushVoiceHttp.test.ts",
     "packages/client-runtime/src/state/voiceHttp.ts",
     "packages/client-runtime/src/tuiInbox/**",
     "packages/client-runtime/src/tuiScreen/**",

@@ -42,11 +42,9 @@ const handlers = {
       const guard = yield* AgentStartGuard.AgentStartGuard;
       const callerScope = yield* McpInvocationContext.requireThreadScope(scope, "delegate_task");
       yield* guard.admit(callerScope.thread.threadId);
-      const result = yield* service.delegateTask(scope, input);
-      if (result.childThreadId !== null) {
-        yield* guard.record(callerScope.thread.threadId, [result.childThreadId]);
-      }
-      return result;
+      return yield* service.delegateTask(scope, input, (id) =>
+        guard.record(callerScope.thread.threadId, [id]),
+      );
     }),
   ),
   task_status: McpToolAccess.actsAsCaller(({ taskId }) =>
@@ -189,18 +187,13 @@ const handlers = {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       // Only a thread given a prompt sets an agent working; an empty one is not counted.
-      const prompted = new Set(
-        input.threads.flatMap((request, index) => (request.prompt === undefined ? [] : [index])),
-      );
+      const prompted = input.threads.filter((request) => request.prompt !== undefined).length;
       const guard = yield* AgentStartGuard.AgentStartGuard;
       const callerScope = yield* McpInvocationContext.requireThreadScope(scope, "create_threads");
-      yield* guard.admit(callerScope.thread.threadId, prompted.size);
-      const result = yield* service.createThreads(scope, input);
-      yield* guard.record(
-        callerScope.thread.threadId,
-        result.threads.filter((_, index) => prompted.has(index)).map((thread) => thread.threadId),
+      yield* guard.admit(callerScope.thread.threadId, prompted);
+      return yield* service.createThreads(scope, input, (id) =>
+        guard.record(callerScope.thread.threadId, [id]),
       );
-      return result;
     }),
   ),
   t3_thread_list: McpToolAccess.afterForwarding(

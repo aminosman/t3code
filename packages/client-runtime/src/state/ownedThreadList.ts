@@ -1,10 +1,8 @@
-import { flattenOwnedThreads, groupOwnedThreads } from "./ownedThreads.ts";
+import { flattenOwnedThreads, groupOwnedThreads, ownedThreadKey } from "./ownedThreads.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { buildThreadListItems, type ThreadListItem, type ThreadListLayout } from "./threadList.ts";
 
 type LayoutInput = Parameters<typeof buildThreadListItems>[0];
-
-const keyOf = (thread: EnvironmentThreadShell) => `${thread.environmentId}:${thread.id}`;
 
 /** The threads a list sorts and moves: every one that is not drawn under its owner. */
 export function topLevelListThreads(
@@ -46,7 +44,7 @@ export function buildNestedThreadListItems(
     threads: topLevel,
     keepOwnedThreads: true,
     // A closed shelf or group keeps the selected row; for an owned thread that is its owner's.
-    selectedThreadKey: selected === null ? null : rootKeyOf(selected, topLevel, childrenByOwner),
+    selectedThreadKey: selected === null ? null : rootKeyOf(selected, childrenByOwner),
   });
   if (childrenByOwner.size === 0) return layout;
 
@@ -108,23 +106,18 @@ export function buildNestedThreadListItems(
 /** The top-level row an owned thread is drawn under; the thread's own key otherwise. */
 function rootKeyOf(
   selected: string,
-  topLevel: ReadonlyArray<EnvironmentThreadShell>,
   childrenByOwner: ReadonlyMap<string, ReadonlyArray<EnvironmentThreadShell>>,
 ): string {
   const ownerByChildKey = new Map<string, string>();
-  for (const [ownerId, children] of childrenByOwner)
-    for (const child of children) ownerByChildKey.set(keyOf(child), ownerId);
-  const keyById = new Map(
-    [...topLevel, ...[...childrenByOwner.values()].flat()].map((t) => [String(t.id), keyOf(t)]),
-  );
+  for (const [ownerKey, children] of childrenByOwner)
+    for (const child of children) ownerByChildKey.set(ownedThreadKey(child), ownerKey);
   const seen = new Set<string>();
   let key = selected;
   while (!seen.has(key)) {
     seen.add(key);
     const owner = ownerByChildKey.get(key);
-    const next = owner === undefined ? undefined : keyById.get(owner);
-    if (next === undefined) return key;
-    key = next;
+    if (owner === undefined) return key;
+    key = owner;
   }
   return selected;
 }
