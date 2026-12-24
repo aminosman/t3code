@@ -31,7 +31,6 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
-import { ChatsPaneHeader } from "./ChatsPaneHeader";
 import { HomeScreen } from "./HomeScreen";
 import { useHomeListOptions } from "./home-list-options";
 import {
@@ -58,7 +57,7 @@ import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
 
 /** Chats: every thread, with subagents and delegated tasks under the thread that started them. */
-export function ChatsRouteScreen(props: { readonly embedded?: boolean } = {}) {
+export function ChatsRouteScreen() {
   const gt = useGT();
   const m = useMessages();
   const nativePrimaryColumn = use(NativePrimaryColumnContext);
@@ -79,9 +78,7 @@ export function ChatsRouteScreen(props: { readonly embedded?: boolean } = {}) {
   // read live rows, so the held list is off screen and catches up meanwhile.
   const searching = searchQuery.trim().length > 0;
   useThreadListOnScreen(
-    visible &&
-      !searching &&
-      (props.embedded === true || !layout.usesSplitView || Boolean(nativePrimaryColumn)),
+    visible && !searching && (!layout.usesSplitView || Boolean(nativePrimaryColumn)),
   );
   const threads = useLaunchingThreads(
     useAtomValueWhileVisible(
@@ -198,7 +195,7 @@ export function ChatsRouteScreen(props: { readonly embedded?: boolean } = {}) {
     setSelection(effectiveSelection);
   }
 
-  if (!props.embedded && layout.usesSplitView && !nativePrimaryColumn) {
+  if (layout.usesSplitView && !nativePrimaryColumn) {
     return (
       <WorkspaceListEmptyDetail
         hasConnections={catalogState.hasConnections}
@@ -210,43 +207,34 @@ export function ChatsRouteScreen(props: { readonly embedded?: boolean } = {}) {
 
   return (
     <>
-      {props.embedded ? (
-        <ChatsPaneHeader
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          onStartNewTask={startNewTask}
-          onOpenSettings={() => selectTab("settings")}
-        />
-      ) : (
-        <WorkspaceListHeader
-          accessibilityLabel={gt`T3 Code, Threads`}
-          onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
-          search={{
-            value: searchQuery,
-            onChangeText: setSearchQuery,
-            onActiveChange: setAndroidSearchActive,
-            placeholder: gt({ context: "search field placeholder" })`Search`,
-            accessibilityLabel: gt`Search threads`,
-          }}
-          filter={{
-            customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
-            items: buildHomeListFilterMenuItems(
-              {
-                environments,
-                projects: projectFilterOptions,
-                selectedEnvironmentId,
-                selectedProjectKey,
-                onEnvironmentChange: setSelectedEnvironmentId,
-                onProjectChange: setSelectedProjectKey,
-                ...(hasSelectableThreads && !effectiveSelection.active
-                  ? { onSelectThreads: () => setSelection(enterThreadSelection()) }
-                  : {}),
-              },
-              m,
-            ),
-          }}
-        />
-      )}
+      <WorkspaceListHeader
+        accessibilityLabel={gt`T3 Code, Threads`}
+        onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
+        search={{
+          value: searchQuery,
+          onChangeText: setSearchQuery,
+          onActiveChange: setAndroidSearchActive,
+          placeholder: gt({ context: "search field placeholder" })`Search`,
+          accessibilityLabel: gt`Search threads`,
+        }}
+        filter={{
+          customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
+          items: buildHomeListFilterMenuItems(
+            {
+              environments,
+              projects: projectFilterOptions,
+              selectedEnvironmentId,
+              selectedProjectKey,
+              onEnvironmentChange: setSelectedEnvironmentId,
+              onProjectChange: setSelectedProjectKey,
+              ...(hasSelectableThreads && !effectiveSelection.active
+                ? { onSelectThreads: () => setSelection(enterThreadSelection()) }
+                : {}),
+            },
+            m,
+          ),
+        }}
+      />
 
       <HomeScreen
         bulkActions={threadListActions}

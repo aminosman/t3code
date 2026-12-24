@@ -2,7 +2,6 @@ import { MeetingScreen } from "./features/meetings/MeetingScreen";
 import { MeetingsScreen } from "./features/meetings/MeetingsScreen";
 import { PhoneMeetingScreen } from "./features/meetings/PhoneMeetingScreen";
 import { RecordMeetingScreen } from "./features/meetings/RecordMeetingScreen";
-import { OwnedThreadsSheet } from "./features/home/OwnedThreadsSheet";
 import { VoiceOracleScreen } from "./features/voice/VoiceOracleScreen";
 import { TuiInboxScreen } from "./features/tui/TuiInboxScreen";
 import { TuiScreenScreen } from "./features/tui/TuiScreenScreen";
@@ -645,22 +644,12 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "meetings",
       options: {
         ...pageRoute(),
-        // Meetings sit to the left of Home, so they come in from the left.
-        animation: "slide_from_left",
       },
     }),
     Meeting: createNativeStackScreen({
       screen: MeetingScreen,
       linking: "meetings/:environmentId/:meetingId",
       options: pageRoute(),
-    }),
-    OwnedThreads: createNativeStackScreen({
-      screen: OwnedThreadsSheet,
-      linking: `${THREAD_LINKING_PREFIX}/owned`,
-      options: {
-        ...sheetRoute({ detent: 0.6 }),
-        headerShown: false,
-      },
     }),
     MeetingRecord: createNativeStackScreen({
       screen: RecordMeetingScreen,

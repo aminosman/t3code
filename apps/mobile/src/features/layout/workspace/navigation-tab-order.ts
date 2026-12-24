@@ -1,6 +1,7 @@
 import { msg, type Msg } from "gt-react-native";
 
-export const NAVIGATION_TAB_ORDER = ["home", "threads", "meetings", "usage"] as const;
+/** The app opens on the thread list, as upstream: Roost's Home page is gone (Amin, Dec 24 2026). */
+export const NAVIGATION_TAB_ORDER = ["threads", "meetings", "usage"] as const;
 /**
  * Built, but left out of the tab bar: Roost shows no tab for pull requests (Amin, Oct 30 2026:
  * "hide the PR tab") or the issues beside them, and workflows are a soft launch on web. A saved
@@ -52,7 +53,6 @@ export function navigationCustomizationAvailable(
 }
 
 export const NAVIGATION_TAB_LABELS: Readonly<Record<NavigationTab, string | Msg>> = {
-  home: "Home",
   threads: msg({ context: "navigation tab, list of chat threads" })`Threads`,
   meetings: "Meetings",
   pullRequests: msg({ context: "navigation tab, pull requests" })`Pulls`,

@@ -94,7 +94,7 @@ function WorkspaceRootTitle(props: {
 }
 
 /** A link that names a page (t3code://?page=chats) opens its tab. */
-const PAGE_TABS = { home: "home", chats: "threads", meetings: "meetings" } as const;
+const PAGE_TABS = { home: "threads", chats: "threads", meetings: "meetings" } as const;
 
 function useLinkedPageTab() {
   const requestedPage = (useRoute().params as { page?: string } | undefined)?.page;
@@ -178,12 +178,8 @@ function WorkspaceRootContent() {
     ) : undefined;
   const context = { ...controls, bottomClearance };
 
-  // Home and Meetings draw their own page header.
-  if (
-    !settingsOpen &&
-    enabled.length > 0 &&
-    (state.selectedTab === "home" || state.selectedTab === "meetings")
-  ) {
+  // Meetings draws its own page header.
+  if (!settingsOpen && enabled.length > 0 && state.selectedTab === "meetings") {
     return (
       <WorkspaceTabsContext value={context}>
         <View className="flex-1 bg-screen" onLayout={releaseLaunchSplash}>

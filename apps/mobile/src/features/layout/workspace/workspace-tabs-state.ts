@@ -53,12 +53,13 @@ export function workspaceTabOf(routeName: string | undefined): WorkspaceTab {
   return routeName === "PullRequest" ? "pullRequests" : "threads";
 }
 
-export function initialWorkspaceTabsState(selectedTab: WorkspaceTab = "home"): WorkspaceTabsState {
+export function initialWorkspaceTabsState(
+  selectedTab: WorkspaceTab = "threads",
+): WorkspaceTabsState {
   return {
     selectedTab,
     selectionRevision: 0,
     tabs: {
-      home: emptyTab(),
       threads: emptyTab(),
       meetings: emptyTab(),
       pullRequests: emptyTab(),
@@ -146,7 +147,7 @@ export function workspaceDockBottomClearance(input: {
   return 64 + Math.max(input.bottomInset, input.keyboardHeight) + 16;
 }
 
-/** Room a one-page tab leaves under its own bottom bar (Home's composer, Meetings' question) for the tabs. */
+/** Room a one-page tab leaves under its own bottom bar (Meetings' question) for the tabs. */
 export function workspaceTabsFootprint(bottomInset: number) {
   return workspaceDockBottomClearance({ bottomInset, keyboardHeight: 0 }) - 16;
 }

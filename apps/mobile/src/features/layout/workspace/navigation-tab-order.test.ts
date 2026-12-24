@@ -7,11 +7,10 @@ import {
 } from "./navigation-tab-order";
 
 describe("navigation tab order", () => {
-  it("shows Roost's own tabs, and completes a saved order that names pull requests without them", () => {
-    expect(visibleNavigationTabs(undefined, [])).toEqual(["home", "threads", "meetings", "usage"]);
-    expect(resolveNavigationTabOrder(["pullRequests", "usage", "issues"])).toEqual([
+  it("shows Roost's own tabs, and completes a saved order that names pull requests or Home without them", () => {
+    expect(visibleNavigationTabs(undefined, [])).toEqual(["threads", "meetings", "usage"]);
+    expect(resolveNavigationTabOrder(["home", "pullRequests", "usage", "issues"])).toEqual([
       "usage",
-      "home",
       "threads",
       "meetings",
     ]);
@@ -20,7 +19,7 @@ describe("navigation tab order", () => {
         undefined,
         effectiveHiddenNavigationTabs(["usage", "pullRequests"], "threads", "pullRequests"),
       ),
-    ).toEqual(["home", "threads", "meetings"]);
+    ).toEqual(["threads", "meetings"]);
   });
 
   it("keeps the other shared entry available when its remembered holder is hidden", () => {

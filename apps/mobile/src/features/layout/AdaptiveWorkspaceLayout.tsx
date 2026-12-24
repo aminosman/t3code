@@ -604,7 +604,7 @@ function AdaptiveWorkspaceLayoutContent(
       setFileInspectorPreferredVisible(false);
       setInspectorSheetRoute(null);
       if (layout.variant === "medium") setPrimarySidebarVisible(false);
-      // A one-page tab (Home, Meetings) opens a chat over itself and stays selected, and a page
+      // A one-page tab (Meetings) opens a chat over itself and stays selected, and a page
       // whose tab Roost does not list leaves the selection alone.
       const tab = workspaceTabOf(detail.name);
       if (selectedTabUsesColumns !== false && isNavigationTab(tab))
