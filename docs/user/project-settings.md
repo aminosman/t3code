@@ -45,6 +45,7 @@ Enable automatic cleanup in **Settings → Worktrees → Cleanup** (off by defau
 - **Scratch folders**: Inactive and settled rules also apply to [no-project scratch folders](./thread-sidebar.md#start-without-a-project) (skipped if they contain a Git repo or enabled scheduled task). Because scratch files aren't in Git, deleted files cannot be recovered.
 - **Manual run**: Click **Delete now** in **Settings → Maintenance → Cleanup** to run rules immediately and inspect what was removed, kept, or orphaned (untracked folders are listed but never auto-deleted).
 - **Captures and logs**: Browser captures and rotated logs have separate machine-wide retention periods.
+- **Old tool output**: Keeps only the start and end of long command and tool output after a thread has been inactive for a set number of days. Messages, reasoning, commands, and file changes stay whole. Off by default, and cannot be undone.
 
 ## Keep the default branch current
 

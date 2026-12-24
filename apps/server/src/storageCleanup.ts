@@ -51,6 +51,7 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import { scratchFolderRoot } from "./project/ManagedProjectFolders.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
+import { trimOldToolOutput } from "./orchestration-v2/toolOutputRetention.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointService.ts";
@@ -2965,6 +2966,20 @@ const make = Effect.gen(function* () {
     deletedWorktreeWaits = deletedWorktrees.waiting;
     keptDeletedWorktrees = deletedWorktrees.kept;
     sweptDeletions = deletionsAtStart;
+    if (settings.toolOutputAfterDays !== null) {
+      const days = settings.toolOutputAfterDays;
+      const stillWanted = settingsService.getSettings.pipe(
+        Effect.map((current) => current.storageCleanup.toolOutputAfterDays === days),
+        Effect.orElseSucceed(() => false),
+      );
+      yield* trimOldToolOutput(days, now, stillWanted).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.tap((trimmed) =>
+          trimmed.items > 0 ? Effect.logInfo("Trimmed old tool output", trimmed) : Effect.void,
+        ),
+        Effect.catch((cause) => Effect.logWarning("old tool output cleanup failed", { cause })),
+      );
+    }
     for (const category of [
       {
         kind: "browser-artifacts" as const,

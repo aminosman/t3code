@@ -476,6 +476,7 @@ function CleanupSection() {
     return (
       settings.storageCleanup.browserArtifactsAfterDays !== null ||
       settings.storageCleanup.logsAfterDays !== null ||
+      settings.storageCleanup.toolOutputAfterDays !== null ||
       enabled(resolveWorktreeCleanup(settings, null)) ||
       Object.values(settings.projectSettingsOverrides).some(
         (override) =>
@@ -915,6 +916,12 @@ export function StorageCleanupSections() {
     targets.some(
       (target) => target.settings.storageCleanup.logsAfterDays !== settings.logsAfterDays,
     );
+  const toolOutputMixed =
+    targets.length > 1 &&
+    targets.some(
+      (target) =>
+        target.settings.storageCleanup.toolOutputAfterDays !== settings.toolOutputAfterDays,
+    );
   const settledArtifactsStatus = useDebouncedValue(`${targetIdsKey}:${artifactsMixed}`, 300);
   const settledLogsStatus = useDebouncedValue(`${targetIdsKey}:${logsMixed}`, 300);
   const artifactsStatus =
@@ -923,6 +930,11 @@ export function StorageCleanupSections() {
       : undefined;
   const logsStatus =
     targets.length > 1 && settledLogsStatus === `${targetIdsKey}:true`
+      ? gt`Mixed across selected machines`
+      : undefined;
+  const settledToolOutputStatus = useDebouncedValue(`${targetIdsKey}:${toolOutputMixed}`, 300);
+  const toolOutputStatus =
+    targets.length > 1 && settledToolOutputStatus === `${targetIdsKey}:true`
       ? gt`Mixed across selected machines`
       : undefined;
   if (scope.kind === "project" || scope.kind === "checkout") return null;
@@ -981,6 +993,24 @@ export function StorageCleanupSections() {
                 label={gt`Delete old rotated logs`}
                 value={settings.logsAfterDays}
                 onChange={(logsAfterDays, onFailed) => update({ logsAfterDays }, { onFailed })}
+              />
+            }
+          />
+        </AnimatedHeight>
+        <AnimatedHeight>
+          <SettingsRow
+            title={gt`Shorten old tool output`}
+            status={toolOutputStatus}
+            managedPaths={["storageCleanup.toolOutputAfterDays"]}
+            description={gt`Keep only the start and end of long command and tool output this many days after a thread was last active. Messages, reasoning, commands, and file changes are kept. This cannot be undone.`}
+            serverScoped
+            control={
+              <RetentionControl
+                label={gt`Shorten old tool output`}
+                value={settings.toolOutputAfterDays}
+                onChange={(toolOutputAfterDays, onFailed) =>
+                  update({ toolOutputAfterDays }, { onFailed })
+                }
               />
             }
           />
